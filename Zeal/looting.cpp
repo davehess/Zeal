@@ -396,6 +396,12 @@ bool Looting::is_item_protected_from_selling(const Zeal::GameStructures::GAMEITE
   return false;
 }
 
+bool Looting::is_item_id_protected(int item_id) const {
+  return setting_protect_enable.get() &&
+         std::find_if(protected_items.begin(), protected_items.end(),
+                      [item_id](const ProtectedItem &item) { return item.id == item_id; }) != protected_items.end();
+}
+
 bool Looting::is_cursor_protected(const Zeal::GameStructures::GAMECHARINFO *char_info) const {
   if (!setting_protect_enable.get() || !char_info) return false;
 
