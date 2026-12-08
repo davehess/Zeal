@@ -1,0 +1,57 @@
+# Wolf Pack Zeal alpha: official Zeal v1.5.2 plus the commits on this branch.
+# Lives only on wolfpack-alpha. Builds on every push and keeps the zip on the run as a workflow artifact
+# (Actions > Build Wolf Pack Zeal alpha > the run > Artifacts; downloading needs a GitHub sign-in).
+# It publishes no release and is not offered by Raid Mimic.
+# /zeal version shows "1.5.2 (wolfpack-alpha-<run>-<hash>)".
+
+name: Build Wolf Pack Zeal alpha
+
+on:
+  push:
+    branches: [wolfpack-alpha]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-wolfpack-alpha
+  cancel-in-progress: true
+
+env:
+  SOLUTION_FILE_PATH: ./Zeal.sln
+
+jobs:
+  build:
+    name: Build the Wolf Pack Zeal alpha
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build label
+        id: label
+        shell: bash
+        run: echo "label=wolfpack-alpha-${{ github.run_number }}-$(git rev-parse --short=7 "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+
+      - name: Build the Zeal solution
+        env:
+          ZEAL_BUILD_VERSION: ${{ steps.label.outputs.label }}
+        run: |
+          msbuild /m /p:Configuration=Release /p:Platform=x86 /p:zeal_build_version=$env:ZEAL_BUILD_VERSION /p:LanguageStandard=stdcpp20 $env:SOLUTION_FILE_PATH /p:ExportHeader="" /p:ScanDependencies=""
+
+      - name: Zip the build (same contents as an upstream release, plus the licence)
+        shell: pwsh
+        run: |
+          7z a -tzip zeal_wolfpack-alpha.zip ./Release/Zeal.asi ./Release/Zeal.pdb ./Zeal/uifiles README.md LICENSE
+          7z rn zeal_wolfpack-alpha.zip README.md Zeal_README.md
+
+      - name: Keep the zip on the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeal_${{ steps.label.outputs.label }}
+          path: zeal_wolfpack-alpha.zip
+          retention-days: 90
