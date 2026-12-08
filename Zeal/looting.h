@@ -30,6 +30,8 @@ class Looting {
   bool is_cursor_protected(const Zeal::GameStructures::GAMECHARINFO *char_info) const;
   bool is_item_protected_from_selling(const Zeal::GameStructures::GAMEITEMINFO *item_info) const;
   bool is_trade_protected(struct Zeal::GameUI::TradeWnd *wnd) const;
+  // True when /protect is on and the item id is in the protected list. Prints nothing (for features that check first).
+  bool is_item_id_protected(int item_id) const;
 
   void add_options_callback(std::function<void()> callback) { update_options_ui_callback = callback; };
 
