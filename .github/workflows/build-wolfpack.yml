@@ -10,7 +10,9 @@
 # fails the job and leaves the previous release untouched.
 #
 # The build command and zip contents are the upstream release workflow's (create_release.yml), with
-# zeal_build_version set to wolfpack-<run>-<short hash>, so /zeal version shows e.g. "1.4.8 (wolfpack-7-abc1234)".
+# zeal_build_version set to wolfpack-beta-<run>-<short hash>, so /zeal version shows the official base version and
+# that this is the Wolf Pack beta, e.g. "1.5.2 (wolfpack-beta-42-abc1234)". Mimic reads the label from the release
+# name's last parentheses and only needs it dashed and starting "wolfpack-" (apps/mimic/zealUpdater.js _buildTag).
 
 name: Build Wolf Pack Zeal
 
@@ -145,7 +147,7 @@ jobs:
       - name: Build the Zeal solution
         if: steps.check.outputs.build == 'true'
         env:
-          ZEAL_BUILD_VERSION: wolfpack-${{ github.run_number }}-${{ steps.assemble.outputs.short_hash }}
+          ZEAL_BUILD_VERSION: wolfpack-beta-${{ github.run_number }}-${{ steps.assemble.outputs.short_hash }}
         run: |
           msbuild /m /p:Configuration=Release /p:Platform=x86 /p:zeal_build_version=$env:ZEAL_BUILD_VERSION /p:LanguageStandard=stdcpp20 $env:SOLUTION_FILE_PATH /p:ExportHeader="" /p:ScanDependencies=""
 
@@ -156,7 +158,7 @@ jobs:
         env:
           BASE_TAG: ${{ steps.check.outputs.base_tag }}
           FINGERPRINT: ${{ steps.check.outputs.fingerprint }}
-          BUILD_LABEL: wolfpack-${{ github.run_number }}-${{ steps.assemble.outputs.short_hash }}
+          BUILD_LABEL: wolfpack-beta-${{ github.run_number }}-${{ steps.assemble.outputs.short_hash }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           ZEAL_VERSION=$(grep '#define ZEAL_VERSION' Zeal/zeal.h | sed 's/^[^"]*"\([^"]*\)".*/\1/')
@@ -225,7 +227,7 @@ jobs:
         uses: ncipollo/release-action@v1
         with:
           tag: ${{ env.RELEASE_TAG }}
-          name: Wolf Pack Zeal beta (wolfpack-${{ github.run_number }}-${{ steps.assemble.outputs.short_hash }})
+          name: Wolf Pack Zeal beta (wolfpack-beta-${{ github.run_number }}-${{ steps.assemble.outputs.short_hash }})
           commit: ${{ steps.assemble.outputs.sha }}
           prerelease: true
           makeLatest: false
@@ -241,6 +243,6 @@ jobs:
         shell: bash
         env:
           STATUS: ${{ job.status }}
-          BUILD_LABEL: wolfpack-${{ github.run_number }}-${{ steps.assemble.outputs.short_hash }}
+          BUILD_LABEL: wolfpack-beta-${{ github.run_number }}-${{ steps.assemble.outputs.short_hash }}
         run: |
           echo "- Outcome: $STATUS ($BUILD_LABEL)" >> "$GITHUB_STEP_SUMMARY"
