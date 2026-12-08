@@ -134,6 +134,7 @@
     <ClInclude Include="io_ini.h" />
     <ClInclude Include="labels.h" />
     <ClInclude Include="looting.h" />
+    <ClInclude Include="summon_filter.h" />
     <ClInclude Include="callbacks.h" />
     <ClInclude Include="memory.h" />
     <ClInclude Include="camera_mods.h" />
@@ -220,6 +221,7 @@
     <ClCompile Include="hook_wrapper.cpp" />
     <ClCompile Include="labels.cpp" />
     <ClCompile Include="looting.cpp" />
+    <ClCompile Include="summon_filter.cpp" />
     <ClCompile Include="callbacks.cpp" />
     <ClCompile Include="memory.cpp" />
     <ClCompile Include="camera_mods.cpp" />
