@@ -1,0 +1,88 @@
+# Compile and test build for the summon filter (feat/summon-filter) on Zeal v1.5.2.
+# Lives only on test-summonfilter, so it never rides into the feature branch that Wolf Pack Zeal cherry-picks from.
+# Every push rebuilds and replaces the zip on the rolling `test-summonfilter-build` prerelease.
+
+name: Build test-summonfilter
+
+on:
+  push:
+    branches: [test-summonfilter]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-test-summonfilter
+  cancel-in-progress: true
+
+env:
+  SOLUTION_FILE_PATH: ./Zeal.sln
+  RELEASE_TAG: test-summonfilter-build
+
+jobs:
+  build:
+    name: Build and publish the test-summonfilter prerelease
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Short hash for the build label
+        id: git
+        shell: bash
+        run: echo "short_hash=$(git rev-parse --short "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+
+      - name: Build the Zeal solution
+        env:
+          ZEAL_BUILD_VERSION: summonfilter-${{ steps.git.outputs.short_hash }}
+        run: |
+          msbuild /m /p:Configuration=Release /p:Platform=x86 /p:zeal_build_version=$env:ZEAL_BUILD_VERSION /p:LanguageStandard=stdcpp20 $env:SOLUTION_FILE_PATH /p:ExportHeader="" /p:ScanDependencies=""
+
+      - name: Zip the build (same contents as an upstream release)
+        shell: pwsh
+        run: |
+          7z a -tzip zeal_test-summonfilter.zip ./Release/Zeal.asi ./Release/Zeal.pdb ./Zeal/uifiles README.md
+          7z rn zeal_test-summonfilter.zip README.md Zeal_README.md
+
+      - name: Keep the zip on the run too
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeal_test-summonfilter_${{ steps.git.outputs.short_hash }}
+          path: zeal_test-summonfilter.zip
+
+      - name: Move the release tag to this commit
+        shell: bash
+        run: |
+          git tag -f "$RELEASE_TAG" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$RELEASE_TAG"
+
+      - name: Publish the rolling prerelease
+        uses: ncipollo/release-action@v1
+        with:
+          tag: ${{ env.RELEASE_TAG }}
+          name: test-summonfilter (${{ steps.git.outputs.short_hash }})
+          commit: ${{ github.sha }}
+          prerelease: true
+          makeLatest: false
+          allowUpdates: true
+          removeArtifacts: true
+          artifacts: zeal_test-summonfilter.zip
+          artifactContentType: application/zip
+          artifactErrorsFailBuild: true
+          body: |
+            Test build of the fork's test-summonfilter branch (commit ${{ github.sha }}): Zeal v1.5.2 plus the opt-in
+            summon filter and keep-my-size. Not an official Zeal release, and not part of Wolf Pack Zeal yet.
+            Summon filter: /sf on (off: /sf off, settings: /sf). Summoned items reaching your cursor are destroyed
+            (/sf destroy, default) or put in your bags (/sf bag), by group, each on by default:
+            /sf food on|off (Summoned: Black Bread), /sf drink on|off or /sf water on|off (Summoned: Globe of
+            Water), /sf rod on|off (Rod of Mystical Transvergance, Summoned: Modulating Rod). Extra items:
+            /sf add <itemid>, /sf remove <itemid>. Only the exact items the server summoned are touched (matched by
+            serial): whatever you are holding is safe, and queued summons are handled one by one.
+            Keep my size: /keepsize on. Other players' Shrink and Grow no longer change you on your own screen
+            (everyone else still sees the new size).
+            Install: copy Zeal.asi into the EverQuest folder and merge uifiles/ over yours. Zeal's options window
+            shows the build as "summonfilter-${{ steps.git.outputs.short_hash }}".
