@@ -2,6 +2,7 @@
 #include <Windows.h>
 
 #include <deque>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,8 @@ class SummonFilter {
   ZealSetting<bool> setting_drink = {true, "Zeal", "SummonFilterDrink", false};
   ZealSetting<bool> setting_rod = {true, "Zeal", "SummonFilterRod", false};
   ZealSetting<std::string> setting_item_ids = {std::string(""), "Zeal", "SummonFilterItemIds", false};  // Extra ids.
+  // Names of the extra ids, as id=name|id=name, learned from the item itself (the client has no item database).
+  ZealSetting<std::string> setting_item_names = {std::string(""), "Zeal", "SummonFilterItemNames", false};
   ZealSetting<bool> setting_keep_size = {false, "Zeal", "KeepMySize", false};
 
  private:
@@ -38,6 +41,9 @@ class SummonFilter {
   bool parse_keepsize_command(const std::vector<std::string> &args);
   std::vector<int> get_ids() const;
   void set_ids(const std::vector<int> &ids);
+  std::map<int, std::string> get_names() const;
+  void set_names(const std::map<int, std::string> &names);
+  void remember_name(int item_id, const std::string &name);
   bool is_filtered(int item_id) const;
   void print_state() const;
 
