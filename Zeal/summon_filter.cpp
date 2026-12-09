@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstring>
 #include <iterator>
 
 #include "callbacks.h"
@@ -25,19 +26,76 @@ constexpr size_t kItemIdOffset = offsetof(Zeal::GameStructures::GAMEITEMINFOBASE
 constexpr size_t kItemSerialOffset = 0x00d4;
 constexpr size_t kMaxPending = 10;  // The server queues at most 10 summoned items behind the cursor.
 
-constexpr int kFoodIds[] = {13078};       // Summoned: Black Bread.
-constexpr int kDrinkIds[] = {13079};      // Summoned: Globe of Water.
-constexpr int kRodIds[] = {3426, 6346};  // Rod of Mystical Transvergance, Summoned: Modulating Rod.
+constexpr size_t kItemNameOffset = offsetof(Zeal::GameStructures::GAMEITEMINFOBASE, Name);  // CHAR[0x40] at 0x000.
+constexpr size_t kItemNameSize = sizeof(Zeal::GameStructures::GAMEITEMINFOBASE::Name);
+
+struct KnownItem {
+  int id;
+  const char *name;
+};
+constexpr KnownItem kFoodItems[] = {{13078, "Summoned: Black Bread"}};
+constexpr KnownItem kDrinkItems[] = {{13079, "Summoned: Globe of Water"}};
+constexpr KnownItem kRodItems[] = {{3426, "Rod of Mystical Transvergance"}, {6346, "Summoned: Modulating Rod"}};
 
 template <size_t N>
-bool contains(const int (&ids)[N], int id) {
-  return std::find(std::begin(ids), std::end(ids), id) != std::end(ids);
+bool contains(const KnownItem (&items)[N], int id) {
+  return std::any_of(std::begin(items), std::end(items), [id](const KnownItem &item) { return item.id == id; });
+}
+
+template <size_t N>
+std::string describe(const KnownItem (&items)[N]) {
+  std::string text;
+  for (const auto &item : items) text += (text.empty() ? "" : ", ") + std::to_string(item.id) + " " + item.name;
+  return text;
 }
 
 DWORD item_serial(const void *item) {
   return *reinterpret_cast<const DWORD *>(reinterpret_cast<const BYTE *>(item) + kItemSerialOffset);
 }
+
+// An item name as the client holds it: at most 63 characters, never containing the separators the name list uses.
+std::string clean_name(const char *name, size_t size) {
+  std::string text(name, strnlen(name, size));
+  text.erase(std::remove_if(text.begin(), text.end(),
+                            [](char c) { return c == '|' || c == '=' || static_cast<unsigned char>(c) < 0x20; }),
+             text.end());
+  return text;
+}
 }  // namespace
+
+// Names of the extra items, learned from the item itself (held on the cursor at /sf add, or summoned once). The client
+// has no item database, so an id added by number alone shows "name not seen yet" until then. Stored as id=name|...
+std::map<int, std::string> SummonFilter::get_names() const {
+  std::map<int, std::string> names;
+  for (const auto &entry : Zeal::String::split(setting_item_names.get(), "|")) {
+    const auto eq = entry.find('=');
+    int id = 0;
+    if (eq != std::string::npos && Zeal::String::tryParse(entry.substr(0, eq), &id, true) && id > 0)
+      names[id] = entry.substr(eq + 1);
+  }
+  return names;
+}
+
+void SummonFilter::remember_name(int item_id, const std::string &name) {
+  if (name.empty()) return;
+  const auto ids = get_ids();
+  if (std::find(ids.begin(), ids.end(), item_id) == ids.end()) return;  // Only the extra ids need a stored name.
+  auto names = get_names();
+  if (names[item_id] == name) return;
+  names[item_id] = name;
+  set_names(names);
+}
+
+// Stores the names of the ids still on the extra list (a removed id's name is dropped).
+void SummonFilter::set_names(const std::map<int, std::string> &names) {
+  const auto ids = get_ids();
+  std::string text;
+  for (const auto &[id, item_name] : names) {
+    if (std::find(ids.begin(), ids.end(), id) == ids.end()) continue;
+    text += (text.empty() ? "" : "|") + std::to_string(id) + "=" + item_name;
+  }
+  if (text != setting_item_names.get()) setting_item_names.set(text);
+}
 
 std::vector<int> SummonFilter::get_ids() const {
   std::vector<int> ids;
@@ -55,20 +113,29 @@ void SummonFilter::set_ids(const std::vector<int> &ids) {
 }
 
 bool SummonFilter::is_filtered(int item_id) const {
-  if (setting_food.get() && contains(kFoodIds, item_id)) return true;
-  if (setting_drink.get() && contains(kDrinkIds, item_id)) return true;
-  if (setting_rod.get() && contains(kRodIds, item_id)) return true;
+  if (setting_food.get() && contains(kFoodItems, item_id)) return true;
+  if (setting_drink.get() && contains(kDrinkItems, item_id)) return true;
+  if (setting_rod.get() && contains(kRodItems, item_id)) return true;
   const auto ids = get_ids();
   return std::find(ids.begin(), ids.end(), item_id) != ids.end();
 }
 
 void SummonFilter::print_state() const {
-  std::string text;
-  for (int id : get_ids()) text += (text.empty() ? "" : ", ") + std::to_string(id);
-  Zeal::Game::print_chat("Summon filter is %s (%s): food %s, drink %s, rods %s. Extra item ids: %s",
-                         setting_enabled.get() ? "on" : "off", setting_destroy.get() ? "destroy" : "put in bags",
-                         setting_food.get() ? "on" : "off", setting_drink.get() ? "on" : "off",
-                         setting_rod.get() ? "on" : "off", text.empty() ? "none" : text.c_str());
+  Zeal::Game::print_chat("Summon filter is %s (%s summoned items as they reach your cursor).",
+                         setting_enabled.get() ? "on" : "off", setting_destroy.get() ? "destroy" : "put in bags");
+  Zeal::Game::print_chat("  food %s: %s", setting_food.get() ? "on" : "off", describe(kFoodItems).c_str());
+  Zeal::Game::print_chat("  drink %s: %s", setting_drink.get() ? "on" : "off", describe(kDrinkItems).c_str());
+  Zeal::Game::print_chat("  rods %s: %s", setting_rod.get() ? "on" : "off", describe(kRodItems).c_str());
+  const auto ids = get_ids();
+  if (ids.empty()) {
+    Zeal::Game::print_chat("  extra: none (/sf add <item id>, or hold the item and type /sf add)");
+    return;
+  }
+  const auto names = get_names();
+  for (int id : ids) {
+    const auto it = names.find(id);
+    Zeal::Game::print_chat("  extra: %d %s", id, it != names.end() ? it->second.c_str() : "(name not seen yet)");
+  }
 }
 
 bool SummonFilter::handle_packet(UINT opcode, char *buffer, UINT len) {
@@ -79,6 +146,7 @@ bool SummonFilter::handle_packet(UINT opcode, char *buffer, UINT len) {
   const int item_id = *reinterpret_cast<WORD *>(buffer + kItemIdOffset);
   const DWORD serial = item_serial(buffer);
   if (!serial || !is_filtered(item_id)) return false;
+  remember_name(item_id, clean_name(buffer + kItemNameOffset, kItemNameSize));
   pending_serials.push_back(serial);
   while (pending_serials.size() > kMaxPending) pending_serials.pop_front();
   return false;
@@ -138,24 +206,39 @@ bool SummonFilter::parse_command(const std::vector<std::string> &args) {
     else
       setting_rod.set(on);
     print_state();
-  } else if (args.size() == 3 && (is(1, "add") || is(1, "remove"))) {
+  } else if ((args.size() == 2 && (is(1, "add") || is(1, "remove"))) ||
+             (args.size() == 3 && (is(1, "add") || is(1, "remove")))) {
+    // With no number, the item held on the cursor: its id and its name. With a number, the name is taken from the
+    // cursor when that is the same item, otherwise it is learned the first time the item is summoned.
+    const auto *char_info = Zeal::Game::get_char_info();
+    const auto *cursor = char_info ? char_info->CursorItem : nullptr;
     int id = 0;
-    if (!Zeal::String::tryParse(args[2], &id) || id <= 0 || id > 0xFFFF) {
-      Zeal::Game::print_chat("Usage: /summonfilter add|remove <itemid>");
+    if (args.size() == 2) {
+      if (!cursor) {
+        Zeal::Game::print_chat("Hold the item on your cursor, or give its number: /summonfilter %s <item id>",
+                               args[1].c_str());
+        return true;
+      }
+      id = cursor->ID;
+    } else if (!Zeal::String::tryParse(args[2], &id) || id <= 0 || id > 0xFFFF) {
+      Zeal::Game::print_chat("Usage: /summonfilter add|remove <item id>, or hold the item and type /summonfilter add");
       return true;
     }
     auto ids = get_ids();
     auto it = std::find(ids.begin(), ids.end(), id);
     if (is(1, "add")) {
       if (it == ids.end()) ids.push_back(id);
-    } else if (it != ids.end()) {
-      ids.erase(it);
+      set_ids(ids);
+      if (cursor && cursor->ID == id) remember_name(id, clean_name(cursor->Name, kItemNameSize));
+    } else {
+      if (it != ids.end()) ids.erase(it);
+      set_ids(ids);
+      set_names(get_names());  // Drops the removed id's name.
     }
-    set_ids(ids);
     print_state();
   } else {
     Zeal::Game::print_chat(
-        "Usage: /summonfilter [on|off] [destroy|bag] [food|drink|water|rod on|off] [add|remove <itemid>] [list]");
+        "Usage: /summonfilter [on|off] [destroy|bag] [food|drink|water|rod on|off] [add|remove [<item id>]] [list]");
   }
   return true;
 }
