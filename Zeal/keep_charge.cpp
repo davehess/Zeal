@@ -56,9 +56,10 @@ const char *KeepCharge::block_reason(const Zeal::GameStructures::GAMEITEMINFO *i
   // Multi-dose potions: on Quarm every clickable potion with more than one charge holds 2, 3, 5, 10, 22 or 58 doses
   // (eqemu_items, 2026-12-10), never a stack size.
   if (setting_enabled.get() && item->Common.Skill == kSkillPotion) return "potion: /keepcharge off to use it";
-  // Expendables (gone when the charges run out): 33 items with 2+ charges on Quarm, 24 of them not potions
-  // (Crystalline Silk Net, Powder of Unanimation, Keg of Vox Tail Ale, ...).
-  if (setting_expendable.get() && item->Common.EffectType == kEffectExpendable)
+  // Expendables: anything used up when its charges run out. That is every multi-dose potion (Skill 21, "Expendable
+  // Potion": 10 Dose Blood of the Wolf is EffectType 1, not 3) and every item marked EXPENDABLE (EffectType 3: 33 with 2+
+  // charges on Quarm, 24 not potions: Crystalline Silk Net, Powder of Unanimation, Keg of Vox Tail Ale, ...).
+  if (setting_expendable.get() && (item->Common.EffectType == kEffectExpendable || item->Common.Skill == kSkillPotion))
     return "expendable: /keepcharge expendable off to use it";
   return nullptr;
 }
@@ -105,16 +106,17 @@ bool KeepCharge::is_listed(int item_id) const {
   return std::find(ids.begin(), ids.end(), item_id) != ids.end();
 }
 
-// Adds or removes one id. `held` is the item on the cursor when it is that item: its name is remembered, and a
-// single-charge item gets a warning (it is never blocked, see on_last_of_several).
-void KeepCharge::set_listed(int item_id, bool listed, const Zeal::GameStructures::GAMEITEMINFO *held) {
+// Adds or removes one id. `name` is remembered when given (from a link or the cursor). `held` is the item on the cursor
+// when it is that item: a single-charge item gets a warning (it is never blocked, see on_last_of_several).
+void KeepCharge::set_listed(int item_id, bool listed, const std::string &name,
+                            const Zeal::GameStructures::GAMEITEMINFO *held) {
   auto ids = get_ids();
   auto it = std::find(ids.begin(), ids.end(), item_id);
   auto names = get_names();
   if (listed && it == ids.end()) ids.push_back(item_id);
   if (!listed && it != ids.end()) ids.erase(it);
   set_ids(ids);
-  if (listed && held && held->ID == item_id) names[item_id] = clean_name(held->Name);
+  if (listed && !name.empty()) names[item_id] = name;
   set_names(names);
   const auto shown = get_names();
   const std::string name = shown.count(item_id) ? shown.at(item_id) : std::string("name not seen yet");
@@ -124,6 +126,51 @@ void KeepCharge::set_listed(int item_id, bool listed, const Zeal::GameStructures
     Zeal::Game::print_chat("  It holds only one charge, so it is never held back (only items with 2+ charges are).");
 }
 
+// A number, or an item link (the client's link text: marker 0x12, a 6-digit item id, the name, marker; a name with spaces
+// arrives split across args, so the link is put back together from `start` on, as Looting::parse_protect does).
+bool KeepCharge::parse_item_arg(const std::vector<std::string> &args, size_t start, int *id, std::string *name) const {
+  constexpr char kMarker = 0x12;
+  if (args.size() <= start) return false;
+  if (args[start].size() >= 8 && args[start].front() == kMarker) {
+    std::string link = args[start];
+    for (size_t i = start + 1; i < args.size(); ++i) link += " " + args[i];
+    int value = 0;
+    if (link.back() != kMarker || !Zeal::String::tryParse(link.substr(2, 6), &value, true) || value <= 0 || value > 0xFFFF)
+      return false;
+    *id = value;
+    *name = clean_name(link.substr(8, link.length() - 1 - 8).c_str());
+    return true;
+  }
+  int value = 0;
+  if (args.size() != start + 1 || !Zeal::String::tryParse(args[start], &value, true) || value <= 0 || value > 0xFFFF)
+    return false;
+  *id = value;
+  name->clear();
+  return true;
+}
+
+bool KeepCharge::parse_protect_expendable(const std::vector<std::string> &args) {
+  // args[0] is /protect, args[1] is "expendable".
+  const auto *char_info = Zeal::Game::get_char_info();
+  const auto *cursor = char_info ? char_info->CursorItem : nullptr;
+  int id = 0;
+  std::string name;
+  if (args.size() == 2) {
+    print_state();
+  } else if (args.size() == 3 && Zeal::String::compare_insensitive(args[2], "cursor")) {
+    if (cursor)
+      set_listed(cursor->ID, !is_listed(cursor->ID), clean_name(cursor->Name), cursor);
+    else
+      Zeal::Game::print_chat("No item on your cursor: /protect expendable cursor");
+  } else if (parse_item_arg(args, 2, &id, &name)) {
+    const bool held = cursor && cursor->ID == id;
+    set_listed(id, !is_listed(id), name.empty() && held ? clean_name(cursor->Name) : name, held ? cursor : nullptr);
+  } else {
+    Zeal::Game::print_chat("Usage: /protect expendable <item id> | <item link> | cursor: toggles keeping its last charge");
+  }
+  return true;
+}
+
 void KeepCharge::print_state() const {
   Zeal::Game::print_chat("Keep last charge (an item click that would spend the last of 2+ charges does nothing):");
   Zeal::Game::print_chat("  potions %s (/keepcharge on|off)", setting_enabled.get() ? "on" : "off");
@@ -131,7 +178,7 @@ void KeepCharge::print_state() const {
   const auto ids = get_ids();
   const auto names = get_names();
   if (ids.empty()) {
-    Zeal::Game::print_chat("  listed: none (hold an item and /keepcharge cursor, or /keepcharge add <item id>)");
+    Zeal::Game::print_chat("  listed: none (/protect expendable <item id | item link | cursor>)");
     return;
   }
   std::string text;
@@ -172,29 +219,31 @@ bool KeepCharge::parse_command(const std::vector<std::string> &args) {
     if (!cursor) {
       Zeal::Game::print_chat("Hold the item on your cursor first: /keepcharge cursor [on|off]");
     } else if (switch_value(2, is_listed(cursor->ID), &value)) {
-      set_listed(cursor->ID, value, cursor);
+      set_listed(cursor->ID, value, clean_name(cursor->Name), cursor);
     } else {
       Zeal::Game::print_chat("Usage: /keepcharge cursor [on|off]");
     }
-  } else if ((is(1, "add") || is(1, "remove")) && args.size() <= 3) {
-    // With no number, the item held on the cursor.
+  } else if (is(1, "add") || is(1, "remove")) {
+    // With no number, the item held on the cursor; otherwise a number or an item link.
     int id = 0;
+    std::string name;
     if (args.size() == 2) {
       if (!cursor) {
-        Zeal::Game::print_chat("Hold the item on your cursor, or give its number: /keepcharge %s <item id>",
+        Zeal::Game::print_chat("Hold the item on your cursor, or give its number or link: /keepcharge %s <item>",
                                args[1].c_str());
         return true;
       }
       id = cursor->ID;
-    } else if (!Zeal::String::tryParse(args[2], &id) || id <= 0 || id > 0xFFFF) {
-      Zeal::Game::print_chat("Usage: /keepcharge add|remove <item id>");
+    } else if (!parse_item_arg(args, 2, &id, &name)) {
+      Zeal::Game::print_chat("Usage: /keepcharge add|remove <item id | item link>");
       return true;
     }
-    set_listed(id, is(1, "add"), cursor);
+    const bool held = cursor && cursor->ID == id;
+    set_listed(id, is(1, "add"), name.empty() && held ? clean_name(cursor->Name) : name, held ? cursor : nullptr);
   } else {
     Zeal::Game::print_chat(
         "Usage: /keepcharge [on|off] | potions [on|off] | expendable [on|off] | cursor [on|off] | add|remove "
-        "[<item id>] | list");
+        "[<item id | item link>] | list   (also /protect expendable <item id | item link | cursor>)");
   }
   return true;
 }

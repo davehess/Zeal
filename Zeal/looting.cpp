@@ -8,6 +8,7 @@
 #include "game_functions.h"
 #include "game_packets.h"
 #include "hook_wrapper.h"
+#include "keep_charge.h"
 #include "memory.h"
 #include "string_util.h"
 #include "zeal.h"
@@ -524,6 +525,11 @@ void Looting::update_protected_item(int item_id, const std::string &name, bool a
 }
 
 bool Looting::parse_protect(const std::vector<std::string> &args) {
+  // /protect expendable <item id | item link | cursor>: keep that item's last charge (keep_charge.cpp). Not destroy
+  // protection, so it returns before the protect status line.
+  if (args.size() >= 2 && Zeal::String::compare_insensitive(args[1], "expendable") &&
+      ZealService::get_instance()->keep_charge)
+    return ZealService::get_instance()->keep_charge->parse_protect_expendable(args);
   const char kMarker = 0x12;  // Link marker.
   int new_value = 0;
   if (args.size() == 2 && args[1] == "on")
@@ -567,6 +573,7 @@ bool Looting::parse_protect(const std::vector<std::string> &args) {
     Zeal::Game::print_chat("Usage: /protect <item_link>: toggles item protection from a link");
     Zeal::Game::print_chat("Usage: /protect cursor: toggles protection of item in cursor");
     Zeal::Game::print_chat("Usage: /protect worn: enables protection of all equipped items");
+    Zeal::Game::print_chat("Usage: /protect expendable <item_id | item_link | cursor>: toggles keeping its last charge");
   }
 
   if (setting_protect_enable.get())
