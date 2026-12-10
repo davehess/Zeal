@@ -117,10 +117,11 @@ void KeepCharge::set_listed(int item_id, bool listed, const std::string &name,
   if (!listed && it != ids.end()) ids.erase(it);
   set_ids(ids);
   if (listed && !name.empty()) names[item_id] = name;
+  // The name for the chat line: the one given, else the one stored before this change (a removed id's is dropped below).
+  const std::string shown_name =
+      !name.empty() ? name : (names.count(item_id) ? names.at(item_id) : std::string("name not seen yet"));
   set_names(names);
-  const auto shown = get_names();
-  const std::string name = shown.count(item_id) ? shown.at(item_id) : std::string("name not seen yet");
-  Zeal::Game::print_chat("Keep last charge: %d %s %s.", item_id, name.c_str(),
+  Zeal::Game::print_chat("Keep last charge: %d %s %s.", item_id, shown_name.c_str(),
                          listed ? "is kept at its last charge" : "is no longer listed");
   if (listed && held && held->ID == item_id && held->Type == 0 && held->Common.MaxCharges <= 1)
     Zeal::Game::print_chat("  It holds only one charge, so it is never held back (only items with 2+ charges are).");
