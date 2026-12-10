@@ -76,7 +76,7 @@ jobs:
           body: |
             Pet taunt test build: Zeal v1.5.2 plus auto pet taunt off, and nothing else. Not an official Zeal release.
 
-            - /pettaunt auto [on|off] (off to start): about a second after you get a new pet, Zeal tells it to stop
+            - /pettaunt auto [on|off] (off to start): about a second after you get a new pet, summoned or charmed, Zeal tells it to stop
               taunting (the explicit "taunt off" command, never the toggle). Also after zoning with a pet, and for the
               pet you already have when you turn it on.
             - /pettaunt alone shows whether it is on.
