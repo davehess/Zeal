@@ -626,6 +626,85 @@ bool NamedPipe::handle_consider(const Zeal::Packets::Consider_Struct &consider) 
   return ours;
 }
 
+// Own melee swings (/pipemelee). The damage packet carries no hand, so the server's animation packet that
+// precedes each swing is remembered: off hand swings always use animation 6 (dual wield) and main hand swings
+// use 1 kick, 2 piercing, 3 2H slash, 4 2H weapon, 5 1H weapon, 8 hand to hand, 11 round kick.
+// Note: with "my misses" hidden in the player's chat filters the server sends no miss packets at all
+// (server attack.cpp), so misses are then absent from the pipe; nothing can be done about that client side.
+void NamedPipe::note_animation(const Zeal::Packets::Animation_Struct &anim) {
+  const auto *self = Zeal::Game::get_self();
+  if (!self || anim.spawnid != self->SpawnId) return;
+  switch (anim.action) {
+    case 1: case 2: case 3: case 4: case 5: case 6: case 8: case 11:
+      last_anim_tick = GetTickCount64();
+      last_anim_action = anim.action;
+      break;
+    default:
+      break;
+  }
+}
+
+static bool is_two_handed(const Zeal::GameStructures::GAMEITEMINFO *item) {
+  if (!item || item->Type != 0) return false;
+  return item->Common.Skill == Zeal::GameEnums::ItemTypes::ItemType2HSlash ||
+         item->Common.Skill == Zeal::GameEnums::ItemTypes::ItemType2HBlunt ||
+         item->Common.Skill == Zeal::GameEnums::ItemTypes::ItemType2HPiercing;
+}
+
+void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
+  const auto *self = Zeal::Game::get_self();
+  if (!self || dmg.source != self->SpawnId) return;     // Own swings only (also excludes pets).
+  if (dmg.spellid >= 0 || dmg.type == 231) return;      // Spell, proc or DoT damage (-1 means no spell).
+
+  const char *result = "hit";
+  if (dmg.damage <= 0) {
+    switch (dmg.damage) {
+      case 0: result = "miss"; break;
+      case -1: result = "block"; break;
+      case -2: result = "parry"; break;
+      case -3: result = "riposte"; break;
+      case -4: result = "dodge"; break;
+      case -5: result = "invulnerable"; break;
+      default: return;  // Unknown code.
+    }
+  }
+
+  const ULONGLONG now = GetTickCount64();
+  const bool anim_match = last_anim_tick && now - last_anim_tick <= 100;
+  const char *hand = "unknown";
+  const char *hand_src = "unknown";
+  if (anim_match) {
+    hand = last_anim_action == 6 ? "secondary" : "primary";
+    hand_src = "animation";
+  } else {
+    const auto *char_info = Zeal::Game::get_char_info();
+    if (char_info && (!char_info->Inventory.Secondary || is_two_handed(char_info->Inventory.Primary))) {
+      hand = "primary";
+      hand_src = "weapon";
+    }
+  }
+
+  nlohmann::json melee = nlohmann::json::object();
+  melee["source_id"] = dmg.source;
+  melee["target_id"] = dmg.target;
+  const auto *target = Zeal::Game::get_entity_by_id(static_cast<short>(dmg.target));
+  if (target) melee["target"] = std::string(Zeal::Game::trim_name(target->Name));
+  melee["skill_type"] = dmg.type;
+  melee["damage"] = dmg.damage > 0 ? dmg.damage : 0;
+  melee["result"] = result;
+  melee["miss"] = dmg.damage <= 0;
+  melee["hand"] = hand;
+  melee["hand_src"] = hand_src;
+  melee["t"] = now;
+  if (anim_match) {
+    melee["anim"] = last_anim_action;
+  } else {
+    melee["anim"] = nullptr;
+  }
+  last_anim_tick = 0;  // One animation covers one swing.
+  write(melee.dump(), pipe_data_type::melee);
+}
+
 void NamedPipe::update_delay(unsigned new_delay) {
   pipe_delay.set(new_delay);
   Zeal::Game::print_chat("pipe delay is now set to %i", pipe_delay.get());
@@ -703,6 +782,14 @@ NamedPipe::NamedPipe(ZealService *zeal) {
           const auto *action = reinterpret_cast<const Zeal::Packets::Action_Struct *>(buffer);
           if (action->type == 231) write_spell_action(*action);
         }
+        // Own melee swings: the animation packet precedes the damage packet (see write_melee).
+        if (pipe_melee.get() && is_connected()) {
+          if (opcode == Zeal::Packets::Animation && len >= sizeof(Zeal::Packets::Animation_Struct) &&
+              reinterpret_cast<const Zeal::Packets::Animation_Struct *>(buffer)->unknown10 == 16256)
+            note_animation(*reinterpret_cast<const Zeal::Packets::Animation_Struct *>(buffer));
+          else if (opcode == Zeal::Packets::Damage && len >= sizeof(Zeal::Packets::Damage_Struct))
+            write_melee(*reinterpret_cast<const Zeal::Packets::Damage_Struct *>(buffer));
+        }
         return false;  // continue processing
       },
       callback_type::WorldMessage);
@@ -718,6 +805,20 @@ NamedPipe::NamedPipe(ZealService *zeal) {
                                pipe_consider.set(!pipe_consider.get());
                              }
                              Zeal::Game::print_chat("pipe consider is now %s", pipe_consider.get() ? "on" : "off");
+                             return true;
+                           });
+  zeal->commands_hook->Add("/pipemelee", {}, "toggle pipe messages for your own melee hits and misses",
+                           [this](std::vector<std::string> &args) {
+                             if (args.size() > 1) {
+                               if (args[1] == "on") {
+                                 pipe_melee.set(true);
+                               } else if (args[1] == "off") {
+                                 pipe_melee.set(false);
+                               }
+                             } else {
+                               pipe_melee.set(!pipe_melee.get());
+                             }
+                             Zeal::Game::print_chat("pipe melee is now %s", pipe_melee.get() ? "on" : "off");
                              return true;
                            });
   // Consider replies. The server only sends the faction standing in reply to a consider, and it reflects
