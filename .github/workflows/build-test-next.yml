@@ -94,5 +94,8 @@ jobs:
               damage, skill, and main hand or off hand.
             - Misses only arrive if "my misses" is not hidden in your chat filters.
 
+            Target location at any range (test builds only): the pipe sends your target's position however far away
+            it is, not only within 250, so Raid Mimic's map can draw the target line past 250.
+
             Install: copy Zeal.asi into the EverQuest folder and merge uifiles/ over yours. Zeal's options window
             shows the build as "wpnext-${{ steps.git.outputs.short_hash }}".
