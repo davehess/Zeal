@@ -1,0 +1,98 @@
+# Compile and test build for the next Wolf Pack Zeal features on Zeal v1.5.2: keep last charge (feat/keep-last-charge),
+# auto pet taunt off (feat/pet-taunt-off) and own melee swings on the pipe (feat/pipe-melee).
+# Lives only on test-wolfpack-next, so it never rides into the feature branches that Wolf Pack Zeal cherry-picks from.
+# Every push rebuilds and replaces the zip on the rolling `test-wolfpack-next-build` prerelease.
+
+name: Build test-wolfpack-next
+
+on:
+  push:
+    branches: [test-wolfpack-next]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-test-wolfpack-next
+  cancel-in-progress: true
+
+env:
+  SOLUTION_FILE_PATH: ./Zeal.sln
+  RELEASE_TAG: test-wolfpack-next-build
+
+jobs:
+  build:
+    name: Build and publish the test-wolfpack-next prerelease
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Short hash for the build label
+        id: git
+        shell: bash
+        run: echo "short_hash=$(git rev-parse --short "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+
+      - name: Build the Zeal solution
+        env:
+          ZEAL_BUILD_VERSION: wpnext-${{ steps.git.outputs.short_hash }}
+        run: |
+          msbuild /m /p:Configuration=Release /p:Platform=x86 /p:zeal_build_version=$env:ZEAL_BUILD_VERSION /p:LanguageStandard=stdcpp20 $env:SOLUTION_FILE_PATH /p:ExportHeader="" /p:ScanDependencies=""
+
+      - name: Zip the build (same contents as an upstream release)
+        shell: pwsh
+        run: |
+          7z a -tzip zeal_test-wolfpack-next.zip ./Release/Zeal.asi ./Release/Zeal.pdb ./Zeal/uifiles README.md
+          7z rn zeal_test-wolfpack-next.zip README.md Zeal_README.md
+
+      - name: Keep the zip on the run too
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeal_test-wolfpack-next_${{ steps.git.outputs.short_hash }}
+          path: zeal_test-wolfpack-next.zip
+
+      - name: Move the release tag to this commit
+        shell: bash
+        run: |
+          git tag -f "$RELEASE_TAG" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$RELEASE_TAG"
+
+      - name: Publish the rolling prerelease
+        uses: ncipollo/release-action@v1
+        with:
+          tag: ${{ env.RELEASE_TAG }}
+          name: test-wolfpack-next (${{ steps.git.outputs.short_hash }})
+          commit: ${{ github.sha }}
+          prerelease: true
+          makeLatest: false
+          allowUpdates: true
+          removeArtifacts: true
+          artifacts: zeal_test-wolfpack-next.zip
+          artifactContentType: application/zip
+          artifactErrorsFailBuild: true
+          body: |
+            Test build of the fork's test-wolfpack-next branch (commit ${{ github.sha }}): Zeal v1.5.2 plus three
+            opt-in options. Not an official Zeal release, and not part of Wolf Pack Zeal yet. All three start off.
+
+            Keep last charge (/keepcharge shows what is on). Clicking an item that has the last of 2+ charges left
+            does nothing and prints "Kept the last charge of ..." with the rule that held it:
+            - /keepcharge on|off: multi-dose potions.
+            - /keepcharge expendable [on|off]: every multi-dose potion and every expendable item (Crystalline Silk Net).
+            - /protect expendable <item id | item link | cursor>: one item on its own. Again takes it off.
+            - /keepcharge cursor [on|off], /keepcharge add|remove <item id | item link>, /keepcharge list.
+
+            Auto pet taunt off:
+            - /pettaunt auto [on|off]: about a second after you get a new pet, Zeal tells it to stop taunting
+              (the explicit "taunt off" command, never the toggle). Also after zoning with a pet.
+
+            Your own melee swings on the Zeal pipe (for weave helpers and Raid Mimic):
+            - /pipemelee [on|off]: one pipe message (type 11) per swing: hit or miss (block, parry, riposte, dodge),
+              damage, skill, and main hand or off hand.
+            - Misses only arrive if "my misses" is not hidden in your chat filters.
+
+            Install: copy Zeal.asi into the EverQuest folder and merge uifiles/ over yours. Zeal's options window
+            shows the build as "wpnext-${{ steps.git.outputs.short_hash }}".
