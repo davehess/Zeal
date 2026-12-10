@@ -46,7 +46,7 @@ jobs:
       - name: Zip the build (same contents as an upstream release)
         shell: pwsh
         run: |
-          7z a -tzip zeal_test-wolfpack-next.zip ./Release/Zeal.asi ./Release/Zeal.pdb ./Zeal/uifiles README.md
+          7z a -tzip zeal_test-wolfpack-next.zip ./Release/Zeal.asi ./Release/Zeal.pdb ./Zeal/uifiles README.md ./tools/zeal-pipe-melee.ps1
           7z rn zeal_test-wolfpack-next.zip README.md Zeal_README.md
 
       - name: Keep the zip on the run too
@@ -93,9 +93,17 @@ jobs:
             - /pipemelee [on|off]: one pipe message (type 11) per swing: hit or miss (block, parry, riposte, dodge),
               damage, skill, and main hand or off hand.
             - Misses only arrive if "my misses" is not hidden in your chat filters.
+            - To watch them: download zeal-pipe-melee.ps1 below (also in the zip), log in, run
+              `powershell -ExecutionPolicy Bypass -File zeal-pipe-melee.ps1` and swing. Add -All for every message.
 
             Target location at any range (test builds only): the pipe sends your target's position however far away
             it is, not only within 250, so Raid Mimic's map can draw the target line past 250.
 
             Install: copy Zeal.asi into the EverQuest folder and merge uifiles/ over yours. Zeal's options window
             shows the build as "wpnext-${{ steps.git.outputs.short_hash }}".
+
+      - name: Attach the pipe reader as its own download
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" tools/zeal-pipe-melee.ps1 --clobber --repo "$GITHUB_REPOSITORY"
