@@ -11,7 +11,7 @@
 #include "json.hpp"
 #include "zeal_settings.h"
 
-enum struct pipe_data_type { log, label, gauge, player, custom, raid, group, death, item, spell, consider };
+enum struct pipe_data_type { log, label, gauge, player, custom, raid, group, death, item, spell, consider, melee };
 
 struct pipe_data {
   pipe_data_type type;
@@ -53,6 +53,8 @@ class NamedPipe {
   void write_spell_action(const Zeal::Packets::Action_Struct &action);
   void update_pipe_spells(const std::string &mode);
   void write_consider(const Zeal::Packets::Consider_Struct &consider);
+  void note_animation(const Zeal::Packets::Animation_Struct &anim);
+  void write_melee(const Zeal::Packets::Damage_Struct &dmg);
   void auto_consider();
   bool handle_consider(const Zeal::Packets::Consider_Struct &consider);
   void add_new_pipe_handle(const HANDLE &handle);
@@ -61,6 +63,11 @@ class NamedPipe {
   ZealSetting<bool> pipe_verbose = {false, "Zeal", "PipeVerbose", false};
   ZealSetting<int> pipe_spells = {0, "Zeal", "PipeSpells", false};  // 0 off, 1 detrimental only, 2 all.
   ZealSetting<bool> pipe_consider = {false, "Zeal", "PipeConsider", false};
+  ZealSetting<bool> pipe_melee = {false, "Zeal", "PipeMelee", false};  // Own melee swings, default off.
+  // Last animation packet for our own melee swing, used to tell main hand from off hand.
+  ULONGLONG last_anim_tick = 0;
+  int last_anim_action = 0;
+  int last_anim_speed = 0;
   int last_target_id = 0;                              // Spawn id of the target at the last auto_consider() check.
   // Spawn id -> request time of the consider auto_consider() sent and hasn't seen a reply to (one per spawn).
   std::unordered_map<int, ULONGLONG> auto_considers;
