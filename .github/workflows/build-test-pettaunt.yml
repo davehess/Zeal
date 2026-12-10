@@ -74,12 +74,15 @@ jobs:
           artifactContentType: application/zip
           artifactErrorsFailBuild: true
           body: |
-            Pet taunt test build: Zeal v1.5.2 plus auto pet taunt off, and nothing else. Not an official Zeal release.
+            Pet orders test build: Zeal v1.5.2 plus auto pet taunt off and auto pet hold, and nothing else.
+            Not an official Zeal release. Both start off.
 
-            - /pettaunt auto [on|off] (off to start): about a second after you get a new pet, summoned or charmed, Zeal tells it to stop
-              taunting (the explicit "taunt off" command, never the toggle). Also after zoning with a pet, and for the
-              pet you already have when you turn it on.
-            - /pettaunt alone shows whether it is on.
+            - /pettaunt auto [on|off]: about a second after you get a new pet, summoned or charmed, Zeal tells it to
+              stop taunting (the explicit "taunt off" command, never the toggle).
+            - /pettaunt hold [on|off]: at the same moment, Zeal puts the new pet on hold. Needs the Pet Discipline AA;
+              /pet attack or /pet guard me releases the hold, as with a hold you give by hand.
+            - Both run again after zoning with a pet, and for the pet you already have when you turn one on.
+            - /pettaunt alone shows what is on.
 
             Install: copy Zeal.asi into the EverQuest folder and merge uifiles/ over yours. Zeal's options window
             shows the build as "pettaunt-${{ steps.git.outputs.short_hash }}".
