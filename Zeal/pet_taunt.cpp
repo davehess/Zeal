@@ -91,11 +91,12 @@ void PetTaunt::CallbackMainLoop() {
   }
   if (stage_ == 1 && elapsed < kRetryAttemptMs) return;
 
-  // Only command a pet that is really ours. Charmed NPCs can also populate PetID, but a charm target is not
-  // taunting, so an extra explicit "taunt off" (idempotent, never a toggle) is harmless there and no
-  // attempt is made to tell the two apart.
+  // Summoned and charmed pets alike: the server applies a pet command to whatever the player's pet is now, and
+  // "taunt off" (14) is explicit and idempotent, never a toggle. A charmed mob starts not taunting but can be
+  // switched on with /pet taunt, so it gets the same treatment. Waiting for the entity is only a sign that the
+  // client has the pet attached; no owner check, since a charmed mob may not carry our spawn id as its owner.
   const auto *pet = Zeal::Game::get_entity_by_id(pet_id);
-  if (pet && self->SpawnId && pet->PetOwnerSpawnId == self->SpawnId) {
+  if (pet) {
     Zeal::Game::pet_command(Zeal::GameEnums::PetCommand::TauntOff, 0);
     done_ = true;
     return;
