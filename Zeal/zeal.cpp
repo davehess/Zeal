@@ -37,6 +37,7 @@
 #include "io_ini.h"
 #include "item_display.h"
 #include "labels.h"
+#include "keep_charge.h"
 #include "looting.h"
 #include "melody.h"
 #include "music.h"
@@ -173,6 +174,7 @@ ZealService::ZealService() {
   tells = MakeCheckedUnique(TellWindows);     // Uses new UI ChatManager.
   looting_hook = MakeCheckedUnique(Looting);  // Uses new UI Loot window (and ChatManager).
   give = MakeCheckedUnique(NPCGive);          // Uses new Ui Trade & Give and also looting.
+  keep_charge = MakeCheckedUnique(KeepCharge);
 
   // More complex new UI classes.
   zone_map = MakeCheckedUnique(ZoneMap);            // Uses ui and ui->options (post construction).
