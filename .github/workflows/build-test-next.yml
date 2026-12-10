@@ -86,8 +86,10 @@ jobs:
             - /keepcharge cursor [on|off], /keepcharge add|remove <item id | item link>, /keepcharge list.
 
             New pet orders (summoned or charmed, about a second after you get the pet, again after zoning):
-            - /pettaunt auto [on|off]: taunt off (the explicit "taunt off" command, never the toggle).
-            - /pettaunt hold [on|off]: hold. Needs the Pet Discipline AA; /pet attack or /pet guard me releases it.
+            - /petauto notaunt [on|off]: taunt off (the explicit "taunt off" command, never the toggle).
+            - /petauto hold [on|off]: hold. Needs the Pet Discipline AA; /pet attack or /pet guard me releases it.
+            - /petauto famdismiss [on|off]: a wizard's familiar is sent away (the buff stays) each time it appears,
+              including after every zone. Only when the pet is the familiar. /petauto alone shows all three.
 
             Your own melee swings on the Zeal pipe (for weave helpers and Raid Mimic):
             - /pipemelee [on|off]: one pipe message (type 11) per swing: hit or miss (block, parry, riposte, dodge),
