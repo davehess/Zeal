@@ -1,0 +1,104 @@
+#include "pet_taunt.h"
+
+#include "callbacks.h"
+#include "commands.h"
+#include "game_functions.h"
+#include "game_structures.h"
+#include "string_util.h"
+#include "zeal.h"
+
+static constexpr DWORD kFirstAttemptMs = 1000;  // Give the server time to attach the new pet.
+static constexpr DWORD kRetryAttemptMs = 2500;  // One retry if the pet entity was not found yet.
+
+PetTaunt::PetTaunt(ZealService *zeal) {
+  zeal->callbacks->AddGeneric([this]() { CallbackMainLoop(); }, callback_type::MainLoop);
+  zeal->callbacks->AddGeneric([this]() { Reset(); }, callback_type::EnterZone);
+  zeal->callbacks->AddGeneric([this]() { Reset(); }, callback_type::CharacterSelect);
+
+  zeal->commands_hook->Add("/pettaunt", {}, "Pet taunt options: /pettaunt auto [on|off]",
+                           [this](std::vector<std::string> &args) {
+                             ParseArgs(args);
+                             return true;
+                           });
+}
+
+void PetTaunt::Reset() {
+  pet_id_ = 0;
+  pet_seen_ms_ = 0;
+  stage_ = 0;
+  done_ = false;
+}
+
+void PetTaunt::PrintState() const {
+  Zeal::Game::print_chat("Auto pet taunt off: %s", setting_auto_off.get() ? "ON" : "OFF");
+}
+
+void PetTaunt::ParseArgs(const std::vector<std::string> &args) {
+  if (args.size() >= 2 && Zeal::String::compare_insensitive(args[1], "auto")) {
+    if (args.size() == 2) {
+      setting_auto_off.toggle();
+    } else if (args.size() == 3 && Zeal::String::compare_insensitive(args[2], "on")) {
+      setting_auto_off.set(true);
+    } else if (args.size() == 3 && Zeal::String::compare_insensitive(args[2], "off")) {
+      setting_auto_off.set(false);
+    } else {
+      Zeal::Game::print_chat("Usage: /pettaunt auto [on|off]");
+      return;
+    }
+    PrintState();
+    return;
+  }
+  if (args.size() == 1) {
+    PrintState();
+    return;
+  }
+  Zeal::Game::print_chat("Usage: /pettaunt [auto [on|off]]");
+}
+
+void PetTaunt::CallbackMainLoop() {
+  const auto *self = Zeal::Game::get_self();
+  if (!self || !self->ActorInfo) {  // Zoning or character select.
+    Reset();
+    return;
+  }
+
+  // PetID is a SHORT that is -1 or 0 when there is no pet.
+  const short pet_id = self->ActorInfo->PetID;
+  if (pet_id <= 0) {
+    Reset();
+    return;
+  }
+
+  const DWORD now = Zeal::Game::get_game_time();
+  if (pet_id != pet_id_) {  // New pet: start the settle timer.
+    pet_id_ = pet_id;
+    pet_seen_ms_ = now;
+    stage_ = 0;
+    done_ = false;
+    return;
+  }
+  if (done_) return;
+
+  const DWORD elapsed = now - pet_seen_ms_;
+  if (elapsed < kFirstAttemptMs) return;
+  if (!setting_auto_off.get()) {  // Option off: leave this pet alone.
+    done_ = true;
+    return;
+  }
+  if (stage_ == 1 && elapsed < kRetryAttemptMs) return;
+
+  // Only command a pet that is really ours. Charmed NPCs can also populate PetID, but a charm target is not
+  // taunting, so an extra explicit "taunt off" (idempotent, never a toggle) is harmless there and no
+  // attempt is made to tell the two apart.
+  const auto *pet = Zeal::Game::get_entity_by_id(pet_id);
+  if (pet && self->SpawnId && pet->PetOwnerSpawnId == self->SpawnId) {
+    Zeal::Game::pet_command(Zeal::GameEnums::PetCommand::TauntOff, 0);
+    done_ = true;
+    return;
+  }
+
+  if (stage_ == 0)
+    stage_ = 1;  // Entity not found yet: retry once.
+  else
+    done_ = true;  // Give up on this pet.
+}
