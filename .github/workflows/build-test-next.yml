@@ -86,8 +86,8 @@ jobs:
             - /keepcharge cursor [on|off], /keepcharge add|remove <item id | item link>, /keepcharge list.
 
             Auto pet taunt off:
-            - /pettaunt auto [on|off]: about a second after you get a new pet, Zeal tells it to stop taunting
-              (the explicit "taunt off" command, never the toggle). Also after zoning with a pet.
+            - /pettaunt auto [on|off]: about a second after you get a new pet, summoned or charmed, Zeal tells it
+              to stop taunting (the explicit "taunt off" command, never the toggle). Also after zoning with a pet.
 
             Your own melee swings on the Zeal pipe (for weave helpers and Raid Mimic):
             - /pipemelee [on|off]: one pipe message (type 11) per swing: hit or miss (block, parry, riposte, dodge),
@@ -95,9 +95,6 @@ jobs:
             - Misses only arrive if "my misses" is not hidden in your chat filters.
             - To watch them: download zeal-pipe-melee.ps1 below (also in the zip), log in, run
               `powershell -ExecutionPolicy Bypass -File zeal-pipe-melee.ps1` and swing. Add -All for every message.
-
-            Target location at any range (test builds only): the pipe sends your target's position however far away
-            it is, not only within 250, so Raid Mimic's map can draw the target line past 250.
 
             Install: copy Zeal.asi into the EverQuest folder and merge uifiles/ over yours. Zeal's options window
             shows the build as "wpnext-${{ steps.git.outputs.short_hash }}".
