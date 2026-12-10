@@ -66,6 +66,7 @@ class ZealService {
   std::unique_ptr<class Tick> tick = nullptr;
   std::unique_ptr<class BuffTimers> buff_timers = nullptr;
   std::unique_ptr<class HelmManager> helm = nullptr;
+  std::unique_ptr<class PetTaunt> pet_taunt = nullptr;
 
   std::unique_ptr<class RaidBars> raid_bars = nullptr;
   std::unique_ptr<class AssistTarget> assist_target = nullptr;  // Must construct after raid_bars (LMouseUp chain).
