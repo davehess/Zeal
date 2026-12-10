@@ -45,6 +45,10 @@ void PetTaunt::ParseArgs(const std::vector<std::string> &args) {
       Zeal::Game::print_chat("Usage: /pettaunt auto [on|off]");
       return;
     }
+    if (setting_auto_off.get()) {  // Turning it on also covers the pet you already have.
+      stage_ = 0;
+      done_ = false;
+    }
     PrintState();
     return;
   }
