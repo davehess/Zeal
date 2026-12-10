@@ -15,7 +15,7 @@ PetTaunt::PetTaunt(ZealService *zeal) {
   zeal->callbacks->AddGeneric([this]() { Reset(); }, callback_type::EnterZone);
   zeal->callbacks->AddGeneric([this]() { Reset(); }, callback_type::CharacterSelect);
 
-  zeal->commands_hook->Add("/pettaunt", {}, "Pet taunt options: /pettaunt auto [on|off]",
+  zeal->commands_hook->Add("/pettaunt", {}, "New pet orders: /pettaunt auto [on|off] (taunt off), /pettaunt hold [on|off]",
                            [this](std::vector<std::string> &args) {
                              ParseArgs(args);
                              return true;
@@ -30,33 +30,43 @@ void PetTaunt::Reset() {
 }
 
 void PetTaunt::PrintState() const {
-  Zeal::Game::print_chat("Auto pet taunt off: %s", setting_auto_off.get() ? "ON" : "OFF");
+  Zeal::Game::print_chat("Auto pet taunt off: %s, auto pet hold: %s", setting_auto_off.get() ? "ON" : "OFF",
+                         setting_auto_hold.get() ? "ON" : "OFF");
+}
+
+// args[2] is on, off or absent (toggle). False on anything else.
+bool PetTaunt::ParseOnOff(ZealSetting<bool> &setting, const std::vector<std::string> &args) {
+  if (args.size() == 2) {
+    setting.toggle();
+  } else if (args.size() == 3 && Zeal::String::compare_insensitive(args[2], "on")) {
+    setting.set(true);
+  } else if (args.size() == 3 && Zeal::String::compare_insensitive(args[2], "off")) {
+    setting.set(false);
+  } else {
+    return false;
+  }
+  if (setting.get()) {  // Turning one on also covers the pet you already have.
+    stage_ = 0;
+    done_ = false;
+  }
+  return true;
 }
 
 void PetTaunt::ParseArgs(const std::vector<std::string> &args) {
-  if (args.size() >= 2 && Zeal::String::compare_insensitive(args[1], "auto")) {
-    if (args.size() == 2) {
-      setting_auto_off.toggle();
-    } else if (args.size() == 3 && Zeal::String::compare_insensitive(args[2], "on")) {
-      setting_auto_off.set(true);
-    } else if (args.size() == 3 && Zeal::String::compare_insensitive(args[2], "off")) {
-      setting_auto_off.set(false);
-    } else {
-      Zeal::Game::print_chat("Usage: /pettaunt auto [on|off]");
-      return;
-    }
-    if (setting_auto_off.get()) {  // Turning it on also covers the pet you already have.
-      stage_ = 0;
-      done_ = false;
-    }
-    PrintState();
-    return;
-  }
   if (args.size() == 1) {
     PrintState();
     return;
   }
-  Zeal::Game::print_chat("Usage: /pettaunt [auto [on|off]]");
+  bool ok = false;
+  if (Zeal::String::compare_insensitive(args[1], "auto"))
+    ok = ParseOnOff(setting_auto_off, args);
+  else if (Zeal::String::compare_insensitive(args[1], "hold"))
+    ok = ParseOnOff(setting_auto_hold, args);
+  if (ok) {
+    PrintState();
+    return;
+  }
+  Zeal::Game::print_chat("Usage: /pettaunt [auto [on|off]] | [hold [on|off]]");
 }
 
 void PetTaunt::CallbackMainLoop() {
@@ -85,19 +95,23 @@ void PetTaunt::CallbackMainLoop() {
 
   const DWORD elapsed = now - pet_seen_ms_;
   if (elapsed < kFirstAttemptMs) return;
-  if (!setting_auto_off.get()) {  // Option off: leave this pet alone.
+  const bool taunt_off = setting_auto_off.get();
+  const bool hold = setting_auto_hold.get();
+  if (!taunt_off && !hold) {  // Both off: leave this pet alone.
     done_ = true;
     return;
   }
   if (stage_ == 1 && elapsed < kRetryAttemptMs) return;
 
-  // Summoned and charmed pets alike: the server applies a pet command to whatever the player's pet is now, and
-  // "taunt off" (14) is explicit and idempotent, never a toggle. A charmed mob starts not taunting but can be
-  // switched on with /pet taunt, so it gets the same treatment. Waiting for the entity is only a sign that the
-  // client has the pet attached; no owner check, since a charmed mob may not carry our spawn id as its owner.
+  // Summoned and charmed pets alike: the server applies a pet command to whatever the player's pet is now. Both
+  // orders are explicit and idempotent, never toggles: "taunt off" (14) and "hold" (12). A charmed mob starts not
+  // taunting but can be switched on with /pet taunt, so it gets the same treatment. Waiting for the entity is only a
+  // sign that the client has the pet attached; no owner check, since a charmed mob may not carry our spawn id as its
+  // owner. Hold needs the Pet Discipline AA; without it the server ignores the order.
   const auto *pet = Zeal::Game::get_entity_by_id(pet_id);
   if (pet) {
-    Zeal::Game::pet_command(Zeal::GameEnums::PetCommand::TauntOff, 0);
+    if (taunt_off) Zeal::Game::pet_command(Zeal::GameEnums::PetCommand::TauntOff, 0);
+    if (hold) Zeal::Game::pet_command(Zeal::GameEnums::PetCommand::Hold, 0);
     done_ = true;
     return;
   }
