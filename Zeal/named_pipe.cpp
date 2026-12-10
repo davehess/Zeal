@@ -638,7 +638,6 @@ void NamedPipe::note_animation(const Zeal::Packets::Animation_Struct &anim) {
     case 1: case 2: case 3: case 4: case 5: case 6: case 8: case 11:
       last_anim_tick = GetTickCount64();
       last_anim_action = anim.action;
-      last_anim_speed = anim.value;
       break;
     default:
       break;
@@ -699,10 +698,8 @@ void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
   melee["t"] = now;
   if (anim_match) {
     melee["anim"] = last_anim_action;
-    melee["anim_speed"] = last_anim_speed;
   } else {
     melee["anim"] = nullptr;
-    melee["anim_speed"] = nullptr;
   }
   last_anim_tick = 0;  // One animation covers one swing.
   write(melee.dump(), pipe_data_type::melee);

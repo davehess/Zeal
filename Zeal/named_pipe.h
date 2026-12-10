@@ -67,7 +67,6 @@ class NamedPipe {
   // Last animation packet for our own melee swing, used to tell main hand from off hand.
   ULONGLONG last_anim_tick = 0;
   int last_anim_action = 0;
-  int last_anim_speed = 0;
   int last_target_id = 0;                              // Spawn id of the target at the last auto_consider() check.
   // Spawn id -> request time of the consider auto_consider() sent and hasn't seen a reply to (one per spawn).
   std::unordered_map<int, ULONGLONG> auto_considers;
