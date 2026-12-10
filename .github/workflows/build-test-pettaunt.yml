@@ -1,0 +1,85 @@
+# Compile and test build for auto pet taunt off on Zeal v1.5.2 (feat/pet-taunt-off) and nothing else.
+# Lives only on test-pettaunt, so it never rides into the feature branch that Wolf Pack Zeal cherry-picks from.
+# Every push rebuilds and replaces the zip on the rolling `test-pettaunt-build` prerelease.
+
+name: Build test-pettaunt
+
+on:
+  push:
+    branches: [test-pettaunt]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-test-pettaunt
+  cancel-in-progress: true
+
+env:
+  SOLUTION_FILE_PATH: ./Zeal.sln
+  RELEASE_TAG: test-pettaunt-build
+
+jobs:
+  build:
+    name: Build and publish the test-pettaunt prerelease
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Short hash for the build label
+        id: git
+        shell: bash
+        run: echo "short_hash=$(git rev-parse --short "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+
+      - name: Build the Zeal solution
+        env:
+          ZEAL_BUILD_VERSION: pettaunt-${{ steps.git.outputs.short_hash }}
+        run: |
+          msbuild /m /p:Configuration=Release /p:Platform=x86 /p:zeal_build_version=$env:ZEAL_BUILD_VERSION /p:LanguageStandard=stdcpp20 $env:SOLUTION_FILE_PATH /p:ExportHeader="" /p:ScanDependencies=""
+
+      - name: Zip the build (same contents as an upstream release)
+        shell: pwsh
+        run: |
+          7z a -tzip zeal_test-pettaunt.zip ./Release/Zeal.asi ./Release/Zeal.pdb ./Zeal/uifiles README.md
+          7z rn zeal_test-pettaunt.zip README.md Zeal_README.md
+
+      - name: Keep the zip on the run too
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeal_test-pettaunt_${{ steps.git.outputs.short_hash }}
+          path: zeal_test-pettaunt.zip
+
+      - name: Move the release tag to this commit
+        shell: bash
+        run: |
+          git tag -f "$RELEASE_TAG" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$RELEASE_TAG"
+
+      - name: Publish the rolling prerelease
+        uses: ncipollo/release-action@v1
+        with:
+          tag: ${{ env.RELEASE_TAG }}
+          name: test-pettaunt (${{ steps.git.outputs.short_hash }})
+          commit: ${{ github.sha }}
+          prerelease: true
+          makeLatest: false
+          allowUpdates: true
+          removeArtifacts: true
+          artifacts: zeal_test-pettaunt.zip
+          artifactContentType: application/zip
+          artifactErrorsFailBuild: true
+          body: |
+            Pet taunt test build: Zeal v1.5.2 plus auto pet taunt off, and nothing else. Not an official Zeal release.
+
+            - /pettaunt auto [on|off] (off to start): about a second after you get a new pet, Zeal tells it to stop
+              taunting (the explicit "taunt off" command, never the toggle). Also after zoning with a pet, and for the
+              pet you already have when you turn it on.
+            - /pettaunt alone shows whether it is on.
+
+            Install: copy Zeal.asi into the EverQuest folder and merge uifiles/ over yours. Zeal's options window
+            shows the build as "pettaunt-${{ steps.git.outputs.short_hash }}".
