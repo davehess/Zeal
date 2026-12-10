@@ -1,0 +1,83 @@
+# Compile and test build for keep-last-dose (feat/keep-last-charge) on Zeal v1.5.2.
+# Lives only on test-keepcharge, so it never rides into the feature branch that Wolf Pack Zeal cherry-picks from.
+# Every push rebuilds and replaces the zip on the rolling `test-keepcharge-build` prerelease.
+
+name: Build test-keepcharge
+
+on:
+  push:
+    branches: [test-keepcharge]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-test-keepcharge
+  cancel-in-progress: true
+
+env:
+  SOLUTION_FILE_PATH: ./Zeal.sln
+  RELEASE_TAG: test-keepcharge-build
+
+jobs:
+  build:
+    name: Build and publish the test-keepcharge prerelease
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Short hash for the build label
+        id: git
+        shell: bash
+        run: echo "short_hash=$(git rev-parse --short "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+
+      - name: Build the Zeal solution
+        env:
+          ZEAL_BUILD_VERSION: keepcharge-${{ steps.git.outputs.short_hash }}
+        run: |
+          msbuild /m /p:Configuration=Release /p:Platform=x86 /p:zeal_build_version=$env:ZEAL_BUILD_VERSION /p:LanguageStandard=stdcpp20 $env:SOLUTION_FILE_PATH /p:ExportHeader="" /p:ScanDependencies=""
+
+      - name: Zip the build (same contents as an upstream release)
+        shell: pwsh
+        run: |
+          7z a -tzip zeal_test-keepcharge.zip ./Release/Zeal.asi ./Release/Zeal.pdb ./Zeal/uifiles README.md
+          7z rn zeal_test-keepcharge.zip README.md Zeal_README.md
+
+      - name: Keep the zip on the run too
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeal_test-keepcharge_${{ steps.git.outputs.short_hash }}
+          path: zeal_test-keepcharge.zip
+
+      - name: Move the release tag to this commit
+        shell: bash
+        run: |
+          git tag -f "$RELEASE_TAG" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$RELEASE_TAG"
+
+      - name: Publish the rolling prerelease
+        uses: ncipollo/release-action@v1
+        with:
+          tag: ${{ env.RELEASE_TAG }}
+          name: test-keepcharge (${{ steps.git.outputs.short_hash }})
+          commit: ${{ github.sha }}
+          prerelease: true
+          makeLatest: false
+          allowUpdates: true
+          removeArtifacts: true
+          artifacts: zeal_test-keepcharge.zip
+          artifactContentType: application/zip
+          artifactErrorsFailBuild: true
+          body: |
+            Test build of the fork's test-keepcharge branch (commit ${{ github.sha }}): Zeal v1.5.2 plus the opt-in
+            keep-last-dose option. Not an official Zeal release, and not part of Wolf Pack Zeal yet.
+            Keep last dose: /keepcharge on (off: /keepcharge off). With it on, clicking a multi-dose potion that has
+            one dose left (a 10 Dose potion, Maelin's Concoction) does nothing and prints "Kept the last dose of ...".
+            Single potions, wands and other charged items work as always. Rogue poisons are not covered.
+            Install: copy Zeal.asi into the EverQuest folder and merge uifiles/ over yours. Zeal's options window
+            shows the build as "keepcharge-${{ steps.git.outputs.short_hash }}".
