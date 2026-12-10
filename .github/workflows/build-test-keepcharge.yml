@@ -79,9 +79,11 @@ jobs:
             Keep last charge (all off to start; /keepcharge shows what is on). Clicking an item that has the last of
             2+ charges left does nothing and prints "Kept the last charge of ..." with the rule that held it:
             - /keepcharge on|off: multi-dose potions (a 10 Dose potion, Maelin's Concoction).
-            - /keepcharge expendable [on|off]: any expendable item with 2+ charges (Crystalline Silk Net). No on/off toggles.
-            - /keepcharge cursor [on|off]: the item on your cursor, by number. No on/off toggles.
-            - /keepcharge add|remove <item id>, /keepcharge list.
+            - /keepcharge expendable [on|off]: anything used up when its 2+ charges run out: every multi-dose potion
+              and every expendable item (Crystalline Silk Net). No on/off toggles.
+            - /protect expendable <item id | item link | cursor>: one item on its own (e.g. /protect expendable 14534).
+              Run it again to take it off. /protect expendable alone lists them.
+            - /keepcharge cursor [on|off], /keepcharge add|remove <item id | item link>, /keepcharge list: the same list.
             Single-charge items always work. Rogue poisons are not covered.
             Install: copy Zeal.asi into the EverQuest folder and merge uifiles/ over yours. Zeal's options window
             shows the build as "keepcharge-${{ steps.git.outputs.short_hash }}".
