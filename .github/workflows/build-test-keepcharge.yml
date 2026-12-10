@@ -75,9 +75,13 @@ jobs:
           artifactErrorsFailBuild: true
           body: |
             Test build of the fork's test-keepcharge branch (commit ${{ github.sha }}): Zeal v1.5.2 plus the opt-in
-            keep-last-dose option. Not an official Zeal release, and not part of Wolf Pack Zeal yet.
-            Keep last dose: /keepcharge on (off: /keepcharge off). With it on, clicking a multi-dose potion that has
-            one dose left (a 10 Dose potion, Maelin's Concoction) does nothing and prints "Kept the last dose of ...".
-            Single potions, wands and other charged items work as always. Rogue poisons are not covered.
+            keep-last-charge option. Not an official Zeal release, and not part of Wolf Pack Zeal yet.
+            Keep last charge (all off to start; /keepcharge shows what is on). Clicking an item that has the last of
+            2+ charges left does nothing and prints "Kept the last charge of ..." with the rule that held it:
+            - /keepcharge on|off: multi-dose potions (a 10 Dose potion, Maelin's Concoction).
+            - /keepcharge expendable [on|off]: any expendable item with 2+ charges (Crystalline Silk Net). No on/off toggles.
+            - /keepcharge cursor [on|off]: the item on your cursor, by number. No on/off toggles.
+            - /keepcharge add|remove <item id>, /keepcharge list.
+            Single-charge items always work. Rogue poisons are not covered.
             Install: copy Zeal.asi into the EverQuest folder and merge uifiles/ over yours. Zeal's options window
             shows the build as "keepcharge-${{ steps.git.outputs.short_hash }}".
