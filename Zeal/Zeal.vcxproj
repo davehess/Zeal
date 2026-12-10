@@ -68,7 +68,7 @@
     <ClInclude Include="alarm.h" />
     <ClInclude Include="assist.h" />
     <ClInclude Include="assist_target.h" />
-    <ClInclude Include="pet_taunt.h" />
+    <ClInclude Include="pet_auto.h" />
     <ClInclude Include="autofire.h" />
     <ClInclude Include="bandolier.h" />
     <ClInclude Include="bitmap_font.h" />
@@ -162,7 +162,7 @@
     <ClCompile Include="alarm.cpp" />
     <ClCompile Include="assist.cpp" />
     <ClCompile Include="assist_target.cpp" />
-    <ClCompile Include="pet_taunt.cpp" />
+    <ClCompile Include="pet_auto.cpp" />
     <ClCompile Include="autofire.cpp" />
     <ClCompile Include="bandolier.cpp" />
     <ClCompile Include="bitmap_font.cpp" />

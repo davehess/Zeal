@@ -282,7 +282,7 @@
     <ClInclude Include="assist_target.h">
       <Filter>Header Files\other</Filter>
     </ClInclude>
-    <ClInclude Include="pet_taunt.h">
+    <ClInclude Include="pet_auto.h">
       <Filter>Header Files\other</Filter>
     </ClInclude>
     <ClInclude Include="miniz.h">
@@ -521,7 +521,7 @@
     <ClCompile Include="assist_target.cpp">
       <Filter>Source Files\other</Filter>
     </ClCompile>
-    <ClCompile Include="pet_taunt.cpp">
+    <ClCompile Include="pet_auto.cpp">
       <Filter>Source Files\other</Filter>
     </ClCompile>
     <ClCompile Include="game_functions.cpp">
