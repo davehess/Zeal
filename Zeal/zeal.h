@@ -88,6 +88,7 @@ class ZealService {
   std::unique_ptr<class Looting> looting_hook = nullptr;
   std::unique_ptr<class NPCGive> give = nullptr;
   std::unique_ptr<class KeepCharge> keep_charge = nullptr;
+  std::unique_ptr<class SummonFilter> summon_filter = nullptr;
 
   std::unique_ptr<class ZoneMap> zone_map = nullptr;
   std::unique_ptr<class UIManager> ui = nullptr;

@@ -75,8 +75,14 @@ jobs:
           artifactContentType: application/zip
           artifactErrorsFailBuild: true
           body: |
-            Test build of the fork's test-wolfpack-next branch (commit ${{ github.sha }}): Zeal v1.5.2 plus three
-            opt-in options. Not an official Zeal release, and not part of Wolf Pack Zeal yet. All three start off.
+            Test build of the fork's test-wolfpack-next branch (commit ${{ github.sha }}): Zeal v1.5.2 plus the guild's
+            opt-in options. Not an official Zeal release, and not part of Wolf Pack Zeal yet. Everything starts off.
+
+            Summon filter and keep my size:
+            - /summonfilter (or /sf) [on|off]: summoned food, drink and rods are destroyed or bagged as they reach your
+              cursor. /sf destroy|bag, /sf food|drink|rod on|off, /sf add|remove <item id> (or hold the item and
+              /sf add), /sf list.
+            - /keepsize [on|off]: other players' Shrink and Grow do not change your size on your screen.
 
             Keep last charge (/keepcharge shows what is on). Clicking an item that has the last of 2+ charges left
             does nothing and prints "Kept the last charge of ..." with the rule that held it:

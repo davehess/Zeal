@@ -56,6 +56,7 @@
 #include "spell_effects.h"
 #include "spellsets.h"
 #include "string_util.h"
+#include "summon_filter.h"
 #include "survey.h"
 #include "target_ring.h"
 #include "tellwindows.h"
@@ -177,6 +178,7 @@ ZealService::ZealService() {
   looting_hook = MakeCheckedUnique(Looting);  // Uses new UI Loot window (and ChatManager).
   give = MakeCheckedUnique(NPCGive);          // Uses new Ui Trade & Give and also looting.
   keep_charge = MakeCheckedUnique(KeepCharge);
+  summon_filter = MakeCheckedUnique(SummonFilter);
 
   // More complex new UI classes.
   zone_map = MakeCheckedUnique(ZoneMap);            // Uses ui and ui->options (post construction).

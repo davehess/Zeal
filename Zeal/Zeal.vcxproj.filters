@@ -72,6 +72,9 @@
     <ClInclude Include="keep_charge.h">
       <Filter>Header Files\hooks</Filter>
     </ClInclude>
+    <ClInclude Include="summon_filter.h">
+      <Filter>Header Files\hooks</Filter>
+    </ClInclude>
     <ClInclude Include="labels.h">
       <Filter>Header Files\hooks</Filter>
     </ClInclude>
@@ -354,6 +357,9 @@
       <Filter>Source Files\hooks</Filter>
     </ClCompile>
     <ClCompile Include="keep_charge.cpp">
+      <Filter>Source Files\hooks</Filter>
+    </ClCompile>
+    <ClCompile Include="summon_filter.cpp">
       <Filter>Source Files\hooks</Filter>
     </ClCompile>
     <ClCompile Include="labels.cpp">
