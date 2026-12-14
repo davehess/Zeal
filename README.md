@@ -224,9 +224,11 @@ ___
   - **Description:** Shows the custom Zeal commands.
 
 - `/hidecorpse`
-  - **Arguments:** `looted` (hides after looting), `npc` (hides npcs only), `showlast` (unhides last hidden corpse)
+  - **Arguments:** `looted` (hides after looting), `npc` (hides npcs only), `showlast` (unhides last hidden corpse),
+    `auto <all|allbutgroup|npc|off>` (keeps that mode across zones and sessions; `/hidecorpse auto` shows the mode;
+    default off; use `/hidecorpses none` to unhide after turning it off)
   - **Aliases:** `/hideco`, `/hidec`, `/hc`
-  - **Example:** `/hidecorpse looted`
+  - **Example:** `/hidecorpse looted`, `/hidecorpse auto allbutgroup`
   - **Description:** Adds extra arguments and aliases to built in /hidecorpses command.
 
 - `/inspect target`
