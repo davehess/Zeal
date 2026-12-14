@@ -225,11 +225,14 @@ ___
 
 - `/hidecorpse`
   - **Arguments:** `looted` (hides after looting), `npc` (hides npcs only), `showlast` (unhides last hidden corpse),
-    `auto <all|allbutgroup|npc|off>` (keeps that mode across zones and sessions; `/hidecorpse auto` shows the mode;
-    default off; use `/hidecorpses none` to unhide after turning it off)
+    `auto <players|allbutgroup|all|npc|off>` (keeps that mode across zones and sessions: `players` hides other
+    players' corpses but never yours, your group's or a mob's; `allbutgroup` also hides mob corpses; `all` hides
+    every corpse, yours included; `/hidecorpse auto` shows the mode; default off; use `/hidecorpses none` to unhide
+    after turning it off)
   - **Aliases:** `/hideco`, `/hidec`, `/hc`
-  - **Example:** `/hidecorpse looted`, `/hidecorpse auto allbutgroup`
-  - **Options window:** General tab, "Hide corpses" (Off / All / All but group / NPC only) sets the auto mode.
+  - **Example:** `/hidecorpse looted`, `/hidecorpse auto players`
+  - **Options window:** General tab, "Hide corpses" (Off / All / All but group / NPC only / Players only) sets the
+    auto mode.
   - **Description:** Adds extra arguments and aliases to built in /hidecorpses command.
 
 - `/inspect target`

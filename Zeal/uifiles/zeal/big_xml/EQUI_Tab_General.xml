@@ -1183,13 +1183,14 @@
       <G>255</G>
       <B>255</B>
     </TextColor>
-    <ListHeight>70</ListHeight>
+    <ListHeight>90</ListHeight>
     <Button>BDT_Combo</Button>
     <Style_Border>true</Style_Border>
     <Choices>Off</Choices>
     <Choices>All</Choices>
     <Choices>All but group</Choices>
     <Choices>NPC only</Choices>
+    <Choices>Players only</Choices>
   </Combobox>
 
   
