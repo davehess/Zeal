@@ -163,50 +163,77 @@ static void hide_npc_corpses() {
 
 // --- Persistent /hidecorpse auto mode (setting_hide_corpse_auto). Every entry point returns early when off. ---
 namespace {
-constexpr int kAutoOff = 0, kAutoAll = 1, kAutoAllButGroup = 2, kAutoNpc = 3;
-constexpr int kAutoZoneDelayMs = 3000;   // Lets the zone's existing corpses spawn before the first pass.
-constexpr int kAutoDeathDelayMs = 1000;  // Lets the client convert the dying entity into a corpse first.
+// Modes: players = other players' corpses (never yours, your group's or any mob's); allbutgroup = players + mobs;
+// all = every corpse, yours included; npc = mobs only. Zeal hides them itself with the flags the client's own
+// /hidecorpses sets (IsInvisible, see game_structures.h), so nothing depends on the client remembering a mode.
+constexpr int kAutoOff = 0, kAutoAll = 1, kAutoAllButGroup = 2, kAutoNpc = 3, kAutoPlayers = 4;
+constexpr int kAutoZonePassesMs[] = {3000, 8000, 15000};  // Corpses keep arriving for a few seconds after zone-in.
+constexpr int kAutoDeathDelayMs = 1000;                    // Lets the client turn the dying entity into a corpse.
 
 const char *auto_mode_name(int mode) {
   switch (mode) {
     case kAutoAll: return "all";
     case kAutoAllButGroup: return "allbutgroup";
     case kAutoNpc: return "npc";
+    case kAutoPlayers: return "players";
     default: return "off";
   }
 }
 
-constexpr ULONGLONG kAutoNativeGapMs = 5000;  // A raid wipe is many deaths: replay the client's command once per burst.
-ULONGLONG last_native_replay = 0;
-
-// Replays the client's own /hidecorpses command (handles player corpses and the group exclusion).
-void run_native_hidecorpses(int mode, bool force = false) {
-  if (mode != kAutoAll && mode != kAutoAllButGroup) return;
-  auto *self = Zeal::Game::get_self();
-  if (!Zeal::Game::is_in_game() || !self) return;
-  const ULONGLONG now = GetTickCount64();
-  if (!force && now - last_native_replay < kAutoNativeGapMs) return;
-  last_native_replay = now;
-  const char *cmd = (mode == kAutoAll) ? "/hidecorpses all" : "/hidecorpses allbutgroup";
-  reinterpret_cast<void(__fastcall *)(Zeal::GameStructures::GameClass *, int, Zeal::GameStructures::Entity *,
-                                      const char *)>(Zeal::Game::GameInternal::fn_interpretcmd)(Zeal::Game::get_game(),
-                                                                                                0, self, cmd);
+// True for your own corpse or a current group member's ("Name's corpse12" -> "Name").
+bool is_own_or_group_corpse(const Zeal::GameStructures::Entity *corpse) {
+  const std::string owner = Zeal::Game::strip_name(corpse->Name);
+  const auto *self = Zeal::Game::get_self();
+  if (self && owner == Zeal::Game::strip_name(self->Name)) return true;
+  if (!Zeal::Game::GroupInfo->is_in_group()) return false;
+  for (int i = 0; i < GAME_NUM_GROUP_MEMBERS; i++)
+    if (Zeal::Game::GroupInfo->IsValidList[i] && owner == Zeal::Game::GroupInfo->Names[i]) return true;
+  return false;
 }
 
-// Applies the saved mode to the corpses that exist right now. NPC corpses are hidden by Zeal directly (this works
-// whether or not the client's command is a persistent mode); player corpses only via the client's own command.
-void apply_auto_hide_corpses(int mode) {
-  if (mode == kAutoOff || !Zeal::Game::is_in_game() || !Zeal::Game::get_self()) return;
-  for (auto *ent = Zeal::Game::get_entity_list(); ent; ent = ent->Next) hide_npc_corpse(ent);
-  run_native_hidecorpses(mode, true);  // Zone-in and the command itself always replay.
+// Hides one corpse if the mode covers it. Returns true when it hid it (or it was already hidden).
+bool auto_hide_corpse(Zeal::GameStructures::Entity *corpse, int mode) {
+  if (!corpse || !corpse->ActorInfo || !corpse->ActorInfo->ViewActor_) return false;
+  if (corpse->Type == Zeal::GameEnums::NPCCorpse) {
+    if (mode == kAutoPlayers) return false;  // Players mode never touches mob corpses.
+    return hide_npc_corpse(corpse);
+  }
+  if (corpse->Type != Zeal::GameEnums::PlayerCorpse || mode == kAutoNpc) return false;
+  if (mode != kAutoAll && is_own_or_group_corpse(corpse)) return false;
+  corpse->ActorInfo->IsInvisible = 1;                  // The flag the client's /hidecorpses sets.
+  corpse->ActorInfo->ViewActor_->Flags |= 0x40000000;  // t3dSetActorInvisible(true).
+  return true;
+}
+
+// Applies the mode to every corpse in the zone now; returns how many it hid.
+int apply_auto_hide_corpses(int mode) {
+  if (mode == kAutoOff || !Zeal::Game::is_in_game() || !Zeal::Game::get_self()) return 0;
+  int hidden = 0;
+  for (auto *ent = Zeal::Game::get_entity_list(); ent; ent = ent->Next)
+    if (auto_hide_corpse(ent, mode)) hidden++;
+  return hidden;
 }
 }  // namespace
 
-// Called from init_ui() (each zone-in). Does nothing unless the user enabled an auto mode.
+// Called from init_ui() (each zone-in). Does nothing unless the user enabled an auto mode. Runs a few passes because
+// corpses keep arriving after zone-in; each pass is a single walk of the entity list. Says once per session that it
+// is on, so a player who forgot the setting knows why corpses are missing.
 void Looting::schedule_auto_hide_corpses() {
   if (setting_hide_corpse_auto.get() == kAutoOff) return;
-  ZealService::get_instance()->callbacks->AddDelayed(
-      [this]() { apply_auto_hide_corpses(setting_hide_corpse_auto.get()); }, kAutoZoneDelayMs);
+  for (int i = 0; i < 3; i++) {
+    const bool last = (i == 2);
+    ZealService::get_instance()->callbacks->AddDelayed(
+        [this, last]() {
+          static bool announced = false;
+          const int mode = setting_hide_corpse_auto.get();
+          apply_auto_hide_corpses(mode);
+          if (last && !announced && mode != kAutoOff && Zeal::Game::is_in_game()) {
+            announced = true;
+            Zeal::Game::print_chat("Hide corpses (auto %s) is on: /hidecorpse auto off to stop.", auto_mode_name(mode));
+          }
+        },
+        kAutoZonePassesMs[i]);
+  }
 }
 
 // Called after each incoming server message. Does nothing unless the user enabled an auto mode.
@@ -216,19 +243,16 @@ void Looting::handle_auto_hide_death(UINT opcode, const char *buffer, UINT len) 
   const auto *death = reinterpret_cast<const Zeal::Packets::Death_Struct *>(buffer);
   const int spawn_id = death->spawn_id;
   const int corpse_id = death->corpseid;
-  const bool is_pc = death->is_PC != 0;
+  if (mode == kAutoPlayers && death->is_PC == 0) return;  // Players mode: a mob's death is none of its business.
+  if (mode == kAutoNpc && death->is_PC != 0) return;
   // Idempotent (a delayed callback can run on two frames) and re-validates the entity when it fires.
   ZealService::get_instance()->callbacks->AddDelayed(
-      [this, spawn_id, corpse_id, is_pc]() {
+      [this, spawn_id, corpse_id]() {
         const int current_mode = setting_hide_corpse_auto.get();
         if (current_mode == kAutoOff || !Zeal::Game::is_in_game()) return;
-        if (is_pc) {
-          run_native_hidecorpses(current_mode);  // Player corpses: let the client apply its own group exclusion.
-          return;
-        }
-        hide_npc_corpse(Zeal::Game::get_entity_by_id(static_cast<short>(spawn_id)));
+        auto_hide_corpse(Zeal::Game::get_entity_by_id(static_cast<short>(spawn_id)), current_mode);
         if (corpse_id && corpse_id != spawn_id)
-          hide_npc_corpse(Zeal::Game::get_entity_by_id(static_cast<short>(corpse_id)));
+          auto_hide_corpse(Zeal::Game::get_entity_by_id(static_cast<short>(corpse_id)), current_mode);
       },
       kAutoDeathDelayMs);
 }
@@ -241,16 +265,27 @@ bool Looting::parse_hide_corpse_auto(const std::vector<std::string> &args) {
       mode = kAutoOff;
     else if (Zeal::String::compare_insensitive(args[2], "all"))
       mode = kAutoAll;
-    else if (Zeal::String::compare_insensitive(args[2], "allbutgroup"))
+    else if (Zeal::String::compare_insensitive(args[2], "allbutgroup") ||
+             Zeal::String::compare_insensitive(args[2], "butgroup") ||
+             Zeal::String::compare_insensitive(args[2], "hidebutgroup"))
       mode = kAutoAllButGroup;
     else if (Zeal::String::compare_insensitive(args[2], "npc"))
       mode = kAutoNpc;
+    else if (Zeal::String::compare_insensitive(args[2], "players") ||
+             Zeal::String::compare_insensitive(args[2], "pc"))
+      mode = kAutoPlayers;
     if (mode < 0) {
-      Zeal::Game::print_chat("Usage: /hidecorpse auto <all|allbutgroup|npc|off>");
+      Zeal::Game::print_chat("Not a mode: %s. Usage: /hidecorpse auto <players|allbutgroup|all|npc|off>",
+                             args[2].c_str());
       return true;
     }
     setting_hide_corpse_auto.set(mode);
-    if (mode != kAutoOff) apply_auto_hide_corpses(mode);
+    if (mode != kAutoOff) {
+      const int hidden = apply_auto_hide_corpses(mode);
+      Zeal::Game::print_chat("/hidecorpse auto: %s (%d hidden now; kept across zones and logins)", auto_mode_name(mode),
+                             hidden);
+      return true;
+    }
   }
   Zeal::Game::print_chat("/hidecorpse auto: %s%s", auto_mode_name(setting_hide_corpse_auto.get()),
                          setting_hide_corpse_auto.get() == kAutoOff ? " (use /hidecorpses none to unhide)" : "");
