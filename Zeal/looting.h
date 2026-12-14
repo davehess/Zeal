@@ -28,6 +28,7 @@ class Looting {
 
   // Optional persistent /hidecorpse auto mode: 0 = off (default, no work done), 1 = all, 2 = allbutgroup, 3 = npc.
   ZealSetting<int> setting_hide_corpse_auto = {0, "Zeal", "HideCorpseAuto", false};
+  bool parse_hide_corpse_auto(const std::vector<std::string> &args);  // The command and the options window both use it.
 
   // /protect functionality.  Command line-only for now.
   bool is_cursor_protected(const Zeal::GameStructures::GAMECHARINFO *char_info) const;
@@ -53,7 +54,6 @@ class Looting {
   void update_protected_item(int item_id, const std::string &name, bool add_only = false);
   void load_protected_items();
   void unhide_last_hidden();
-  bool parse_hide_corpse_auto(const std::vector<std::string> &args);
   void schedule_auto_hide_corpses();
   void handle_auto_hide_death(UINT opcode, const char *buffer, UINT len);
 
