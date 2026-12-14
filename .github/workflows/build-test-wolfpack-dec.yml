@@ -1,0 +1,84 @@
+# Compile and test build for the next Wolf Pack Zeal set on v1.5.2: summon filter + keep my size, pipe melee and
+# /hidecorpse auto, each with its options-window controls. Lives only on test-wolfpack-dec.
+# Every push rebuilds and replaces the zip on the rolling `test-wolfpack-dec-build` prerelease.
+
+name: Build test-wolfpack-dec
+
+on:
+  push:
+    branches: [test-wolfpack-dec]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-test-wolfpack-dec
+  cancel-in-progress: true
+
+env:
+  SOLUTION_FILE_PATH: ./Zeal.sln
+  RELEASE_TAG: test-wolfpack-dec-build
+
+jobs:
+  build:
+    name: Build and publish the test-wolfpack-dec prerelease
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Short hash for the build label
+        id: git
+        shell: bash
+        run: echo "short_hash=$(git rev-parse --short "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+
+      - name: Build the Zeal solution
+        env:
+          ZEAL_BUILD_VERSION: wpdec-${{ steps.git.outputs.short_hash }}
+        run: |
+          msbuild /m /p:Configuration=Release /p:Platform=x86 /p:zeal_build_version=$env:ZEAL_BUILD_VERSION /p:LanguageStandard=stdcpp20 $env:SOLUTION_FILE_PATH /p:ExportHeader="" /p:ScanDependencies=""
+
+      - name: Zip the build (same contents as an upstream release)
+        shell: pwsh
+        run: |
+          7z a -tzip zeal_test-wolfpack-dec.zip ./Release/Zeal.asi ./Release/Zeal.pdb ./Zeal/uifiles README.md
+          7z rn zeal_test-wolfpack-dec.zip README.md Zeal_README.md
+
+      - name: Keep the zip on the run too
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeal_test-wolfpack-dec_${{ steps.git.outputs.short_hash }}
+          path: zeal_test-wolfpack-dec.zip
+
+      - name: Move the release tag to this commit
+        shell: bash
+        run: |
+          git tag -f "$RELEASE_TAG" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$RELEASE_TAG"
+
+      - name: Publish the rolling prerelease
+        uses: ncipollo/release-action@v1
+        with:
+          tag: ${{ env.RELEASE_TAG }}
+          name: test-wolfpack-dec (${{ steps.git.outputs.short_hash }})
+          commit: ${{ github.sha }}
+          prerelease: true
+          makeLatest: false
+          allowUpdates: true
+          removeArtifacts: true
+          artifacts: zeal_test-wolfpack-dec.zip
+          artifactContentType: application/zip
+          artifactErrorsFailBuild: true
+          body: |
+            Test build (commit ${{ github.sha }}): Zeal v1.5.2 plus the next Wolf Pack set, all off until turned on,
+            each also in Zeal's options window (General tab, second column):
+            - Summon filter (/sf): destroy or bag summoned food, drink and mana rods; per-group switches.
+            - Keep my size (/keepsize): other players' Shrink and Grow no longer change you on your own screen.
+            - Pipe melee (/pipemelee): your own swings (hand, hit or miss) on Zeal's pipe for Raid Mimic.
+            - Hide corpses (/hidecorpse auto off|all|allbutgroup|npc): saved and re-applied every zone and on deaths.
+            Not an official Zeal release. Install: copy Zeal.asi into the EverQuest folder and merge uifiles/ over yours.
+            Zeal's options window shows the build as "wpdec-${{ steps.git.outputs.short_hash }}".
