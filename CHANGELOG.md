@@ -2,6 +2,14 @@
 
 Summarizes notable changes to Zeal
 
+## [Unreleased]
+
+### New features
+
+* Added `/hidecorpse auto <all|allbutgroup|npc|off>`: opt-in persistent corpse hiding
+  - Saves the mode in zeal.ini (`HideCorpseAuto`) and re-applies it after each zone-in and as mobs die
+  - Default is off, in which case no files are written and no extra work is done
+
 ## [1.5.2] - 2026/11/25
 
 ### New features
