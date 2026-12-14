@@ -588,6 +588,12 @@ void ui_options::InitGeneral() {
   ui->AddComboCallback(wnd, "Zeal_Timestamps_Combobox", [](Zeal::GameUI::BasicWnd *wnd, int value) {
     ZealService::get_instance()->chat_hook->TimeStampsStyle.set(value);
   });
+  ui->AddComboCallback(wnd, "Zeal_HideCorpseAuto_Combobox", [](Zeal::GameUI::BasicWnd *wnd, int value) {
+    // Same handler as /hidecorpse auto <mode>, so it applies now and prints. Index order: off, all, allbutgroup, npc.
+    static const char *const kModes[] = {"off", "all", "allbutgroup", "npc"};
+    if (value < 0 || value > 3) return;
+    ZealService::get_instance()->looting_hook->parse_hide_corpse_auto({"/hidecorpse", "auto", kModes[value]});
+  });
   ui->AddComboCallback(wnd, "Zeal_FPS_Combobox", [](Zeal::GameUI::BasicWnd *wnd, int value) {
     switch (value) {
       case 0:
@@ -1121,6 +1127,8 @@ void ui_options::UpdateOptionsGeneral() {
   ui->SetComboValue("Zeal_LockToggleBag_Combobox",
                     ZealService::get_instance()->utils->setting_lock_toggle_bag_slot.get());
   ui->SetComboValue("Zeal_Timestamps_Combobox", ZealService::get_instance()->chat_hook->TimeStampsStyle.get());
+  ui->SetComboValue("Zeal_HideCorpseAuto_Combobox",
+                    ZealService::get_instance()->looting_hook->setting_hide_corpse_auto.get());
   ui->SetSliderValue("Zeal_HoverTimeout_Slider", ZealService::get_instance()->tooltips->hover_timeout.get() > 0
                                                      ? ZealService::get_instance()->tooltips->hover_timeout.get() / 5
                                                      : 0);
