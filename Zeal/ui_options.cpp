@@ -27,6 +27,7 @@
 #include "player_movement.h"
 #include "spellsets.h"
 #include "string_util.h"
+#include "summon_filter.h"
 #include "target_ring.h"
 #include "tellwindows.h"
 #include "tooltip.h"
@@ -440,6 +441,25 @@ void ui_options::InitGeneral() {
   });
   ui->AddCheckboxCallback(wnd, "Zeal_HideCorpse", [](Zeal::GameUI::BasicWnd *wnd) {
     ZealService::get_instance()->looting_hook->set_hide_looted(wnd->Checked);
+  });
+  // Summon filter and keep my size: the same handlers as /summonfilter and /keepsize, so the chat feedback matches.
+  ui->AddCheckboxCallback(wnd, "Zeal_SummonFilter", [](Zeal::GameUI::BasicWnd *wnd) {
+    ZealService::get_instance()->summon_filter->parse_command({"/summonfilter", wnd->Checked ? "on" : "off"});
+  });
+  ui->AddCheckboxCallback(wnd, "Zeal_SummonFilterDestroy", [](Zeal::GameUI::BasicWnd *wnd) {
+    ZealService::get_instance()->summon_filter->parse_command({"/summonfilter", wnd->Checked ? "destroy" : "bag"});
+  });
+  ui->AddCheckboxCallback(wnd, "Zeal_SummonFilterFood", [](Zeal::GameUI::BasicWnd *wnd) {
+    ZealService::get_instance()->summon_filter->parse_command({"/summonfilter", "food", wnd->Checked ? "on" : "off"});
+  });
+  ui->AddCheckboxCallback(wnd, "Zeal_SummonFilterDrink", [](Zeal::GameUI::BasicWnd *wnd) {
+    ZealService::get_instance()->summon_filter->parse_command({"/summonfilter", "drink", wnd->Checked ? "on" : "off"});
+  });
+  ui->AddCheckboxCallback(wnd, "Zeal_SummonFilterRod", [](Zeal::GameUI::BasicWnd *wnd) {
+    ZealService::get_instance()->summon_filter->parse_command({"/summonfilter", "rod", wnd->Checked ? "on" : "off"});
+  });
+  ui->AddCheckboxCallback(wnd, "Zeal_KeepSize", [](Zeal::GameUI::BasicWnd *wnd) {
+    ZealService::get_instance()->summon_filter->parse_keepsize_command({"/keepsize", wnd->Checked ? "on" : "off"});
   });
   ui->AddCheckboxCallback(wnd, "Zeal_Cam", [](Zeal::GameUI::BasicWnd *wnd) {
     ZealService::get_instance()->camera_mods->enabled.set(wnd->Checked);
@@ -1126,6 +1146,12 @@ void ui_options::UpdateOptionsGeneral() {
                                                      : 0);
   ui->SetLabelValue("Zeal_HoverTimeout_Value", "%d ms", ZealService::get_instance()->tooltips->hover_timeout.get());
   ui->SetChecked("Zeal_HideCorpse", ZealService::get_instance()->looting_hook->setting_hide_looted.get());
+  ui->SetChecked("Zeal_SummonFilter", ZealService::get_instance()->summon_filter->setting_enabled.get());
+  ui->SetChecked("Zeal_SummonFilterDestroy", ZealService::get_instance()->summon_filter->setting_destroy.get());
+  ui->SetChecked("Zeal_SummonFilterFood", ZealService::get_instance()->summon_filter->setting_food.get());
+  ui->SetChecked("Zeal_SummonFilterDrink", ZealService::get_instance()->summon_filter->setting_drink.get());
+  ui->SetChecked("Zeal_SummonFilterRod", ZealService::get_instance()->summon_filter->setting_rod.get());
+  ui->SetChecked("Zeal_KeepSize", ZealService::get_instance()->summon_filter->setting_keep_size.get());
   ui->SetChecked("Zeal_TellWindows", ZealService::get_instance()->tells->setting_enabled.get());
   ui->SetChecked("Zeal_TellWindowsHist", ZealService::get_instance()->tells->setting_hist_enabled.get());
   ui->SetChecked("Zeal_LinkAllAltDelimiter", ZealService::get_instance()->looting_hook->setting_alt_delimiter.get());
