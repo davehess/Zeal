@@ -33,12 +33,14 @@ class SummonFilter {
   ZealSetting<std::string> setting_item_names = {std::string(""), "Zeal", "SummonFilterItemNames", false};
   ZealSetting<bool> setting_keep_size = {false, "Zeal", "KeepMySize", false};
 
+  // The slash command handlers, also called by the options window so it prints and applies the same as the command.
+  bool parse_command(const std::vector<std::string> &args);
+  bool parse_keepsize_command(const std::vector<std::string> &args);
+
  private:
   bool handle_packet(UINT opcode, char *buffer, UINT len);
   void handle_main_loop();
-  bool parse_command(const std::vector<std::string> &args);
   bool handle_size_packet(UINT opcode, char *buffer, UINT len);
-  bool parse_keepsize_command(const std::vector<std::string> &args);
   std::vector<int> get_ids() const;
   void set_ids(const std::vector<int> &ids);
   std::map<int, std::string> get_names() const;
