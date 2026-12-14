@@ -229,6 +229,7 @@ ___
     default off; use `/hidecorpses none` to unhide after turning it off)
   - **Aliases:** `/hideco`, `/hidec`, `/hc`
   - **Example:** `/hidecorpse looted`, `/hidecorpse auto allbutgroup`
+  - **Options window:** General tab, "Hide corpses" (Off / All / All but group / NPC only) sets the auto mode.
   - **Description:** Adds extra arguments and aliases to built in /hidecorpses command.
 
 - `/inspect target`
