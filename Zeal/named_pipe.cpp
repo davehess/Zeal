@@ -723,6 +723,20 @@ void NamedPipe::update_pipe_handles() {
   pipe_handle_queue.clear();
 }
 
+bool NamedPipe::parse_pipemelee_command(const std::vector<std::string> &args) {
+  if (args.size() > 1) {
+    if (args[1] == "on") {
+      pipe_melee.set(true);
+    } else if (args[1] == "off") {
+      pipe_melee.set(false);
+    }
+  } else {
+    pipe_melee.set(!pipe_melee.get());
+  }
+  Zeal::Game::print_chat("pipe melee is now %s", pipe_melee.get() ? "on" : "off");
+  return true;
+}
+
 NamedPipe::NamedPipe(ZealService *zeal) {
   zeal->tick->AddTickCallback([this]() { chat_msg(TICK_MESSAGE, 0); });
   zeal->chat_hook->add_print_chat_callback([this](const char *data, int color_index) { chat_msg(data, color_index); });
@@ -808,19 +822,7 @@ NamedPipe::NamedPipe(ZealService *zeal) {
                              return true;
                            });
   zeal->commands_hook->Add("/pipemelee", {}, "toggle pipe messages for your own melee hits and misses",
-                           [this](std::vector<std::string> &args) {
-                             if (args.size() > 1) {
-                               if (args[1] == "on") {
-                                 pipe_melee.set(true);
-                               } else if (args[1] == "off") {
-                                 pipe_melee.set(false);
-                               }
-                             } else {
-                               pipe_melee.set(!pipe_melee.get());
-                             }
-                             Zeal::Game::print_chat("pipe melee is now %s", pipe_melee.get() ? "on" : "off");
-                             return true;
-                           });
+                           [this](std::vector<std::string> &args) { return parse_pipemelee_command(args); });
   // Consider replies. The server only sends the faction standing in reply to a consider, and it reflects
   // the player's state at that moment (illusions, invisibility, faction buffs, being engaged).
   zeal->callbacks->AddPacket(
