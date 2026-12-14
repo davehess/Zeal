@@ -8,5 +8,19 @@
 # Shipped upstream by v1.5.2, so removed (2026-12-08): popflags save on /camp (PR 253), /pipedelay prints its value
 # (PR 254), tags: received tag must match the mob's name, tags: optional persistence + corpse tagging.
 
-# branch feat/summon-filter (based on v1.5.2; added at the guild lead's request, 2026-12-08)
+# branch feat/summon-filter (based on v1.5.2; added at the guild lead's request, 2026-12-08; the rest 2026-12-14)
 410d0b8d3db79bb41cfbd302b69bea0d7c63762e summon filter (/sf, default off): destroy or bag summoned food, water and mana rods; keep my size (/keepsize, default off)
+60fec427e421f06ef758d79a717c4a6e75159160 summon filter: name every item, add by holding it
+8d2af3c84ace62d2d1415e451be241d4f954812e summon filter: options window controls (summon filter, destroy/bag, keep my size)
+
+# branch feat/pipe-melee (based on v1.5.2; added 2026-12-14: Raid Mimic's threat model reads it)
+3823eb99cf4b4369474f6572f789c38471d9ad8c pipe melee (/pipemelee, default off): own swings on the pipe with hand, skill, hit or miss
+f0b191b4764dc3921f18c51c61c6b677f457d53c pipe melee: drop anim_speed
+20c536523c4575c4efdeca1818a39f97d99b0ae3 pipe melee: options window checkbox
+
+# branch feat/hidecorpse-persist (based on v1.5.2; added 2026-12-14 at a raider's request)
+5331ec97a3437348501ad5031322ce7a12fc30ce hidecorpse auto (/hidecorpse auto, default off): all / allbutgroup / npc, kept across zones
+013dfb4f028ac9ff22723e59ca1040f02207573b hidecorpse auto: options window combobox
+207fdd1913480ec51a4f9743e84449d347cb8f80 hidecorpse auto: make the parser public so the options window can call it
+
+# Compiled together on v1.5.2 by the test-wolfpack-dec build (2026-12-14) before being added here.
