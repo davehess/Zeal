@@ -43,6 +43,10 @@ class NamedPipe {
 
   bool is_connected() const { return pipe_handles.size() != 0; }
 
+  // The /pipemelee handler, also called by the options window. is_pipe_melee() is the saved setting.
+  bool parse_pipemelee_command(const std::vector<std::string> &args);
+  bool is_pipe_melee() const { return pipe_melee.get(); }
+
  private:
   // How long an auto consider's reply is still expected (and kept out of chat). Generous so a lagged
   // reply stays quiet; zoning drops any that are still pending.
