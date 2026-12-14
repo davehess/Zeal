@@ -45,7 +45,7 @@ jobs:
       - name: Zip the build (same contents as an upstream release)
         shell: pwsh
         run: |
-          7z a -tzip zeal_test-hidecorpse.zip ./Release/Zeal.asi ./Release/Zeal.pdb ./Zeal/uifiles README.md
+          7z a -tzip zeal_test-hidecorpse.zip ./Release/Zeal.asi ./Release/Zeal.pdb ./Zeal/uifiles README.md HIDECORPSE_TEST.md
           7z rn zeal_test-hidecorpse.zip README.md Zeal_README.md
 
       - name: Keep the zip on the run too
@@ -84,3 +84,6 @@ jobs:
             - /hidecorpse auto: shows the current mode.
             Install: copy Zeal.asi into the EverQuest folder and merge uifiles/ over yours. Zeal's options window
             shows the build as "hidecorpse-${{ steps.git.outputs.short_hash }}".
+            Testing: HIDECORPSE_TEST.md in the zip (also at
+            https://github.com/davehess/Zeal/blob/test-hidecorpse/HIDECORPSE_TEST.md) lists the cases T0-T10 to run on
+            Project Quarm. Please report pass / fail / skipped for each.
