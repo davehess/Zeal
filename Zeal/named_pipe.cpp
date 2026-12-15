@@ -394,11 +394,13 @@ void NamedPipe::main_loop() {
           player_data["pet_heading"] = pet->Heading;
         }
       }
-      // Own movement speed as the percentage the map's speed text shows (ZoneMap::render_labels): the mount's
-      // speed while riding, relative to the 0.7 base run speed, rounded the same way.
-      const auto *mount = actor_info ? actor_info->Mount : nullptr;
-      const float speed = mount ? mount->MovementSpeed : Zeal::Game::get_self()->MovementSpeed;
-      player_data["run_speed"] = static_cast<int>(std::lround(speed * (100.f / 0.7f)));
+      if (pipe_verbose.get()) {
+        // Own movement speed as the percentage the map's speed text shows (ZoneMap::render_labels): the mount's
+        // speed while riding, relative to the 0.7 base run speed, rounded the same way.
+        const auto *mount = actor_info ? actor_info->Mount : nullptr;
+        const float speed = mount ? mount->MovementSpeed : Zeal::Game::get_self()->MovementSpeed;
+        player_data["run_speed"] = static_cast<int>(std::lround(speed * (100.f / 0.7f)));
+      }
       // nlohmann::json data = { {"zone", Zeal::Game::get_self()->ZoneId}, {"location",
       // Zeal::Game::get_self()->Position.toJson() }, {"heading", Zeal::Game::get_self()->Heading}, {"autoattack",
       // (bool)(*(BYTE*)0x7f6ffe)} };
