@@ -43,6 +43,10 @@ class NamedPipe {
 
   bool is_connected() const { return pipe_handles.size() != 0; }
 
+  // The /pipeaway handler, also called by the options window. is_pipe_away() is the saved setting.
+  bool parse_pipeaway_command(const std::vector<std::string> &args);
+  bool is_pipe_away() const { return pipe_away.get(); }
+
  private:
   // How long an auto consider's reply is still expected (and kept out of chat). Generous so a lagged
   // reply stays quiet; zoning drops any that are still pending.
@@ -61,6 +65,7 @@ class NamedPipe {
   ZealSetting<bool> pipe_verbose = {false, "Zeal", "PipeVerbose", false};
   ZealSetting<int> pipe_spells = {0, "Zeal", "PipeSpells", false};  // 0 off, 1 detrimental only, 2 all.
   ZealSetting<bool> pipe_consider = {false, "Zeal", "PipeConsider", false};
+  ZealSetting<bool> pipe_away = {false, "Zeal", "PipeAway", false};  // Mark out of zone raid/group members.
   int last_target_id = 0;                              // Spawn id of the target at the last auto_consider() check.
   // Spawn id -> request time of the consider auto_consider() sent and hasn't seen a reply to (one per spawn).
   std::unordered_map<int, ULONGLONG> auto_considers;

@@ -2,6 +2,15 @@
 
 Summarizes notable changes to Zeal
 
+## [Unreleased]
+
+### New features
+
+* Added `/pipeaway` (opt-in, default off; also a "Pipe out-of-zone" checkbox on the General tab)
+  - Group members who are out of the zone are sent as `{"name": ..., "in_zone": false}` instead
+    of being dropped, so a consumer can tell zoning from leaving the group
+  - Every raid and group entry carries `in_zone`; with the option off the output is unchanged
+
 ## [1.5.2] - 2026/11/25
 
 ### New features

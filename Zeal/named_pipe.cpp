@@ -253,6 +253,7 @@ void NamedPipe::main_loop() {
             raid_data["zone_id"] = entity->ZoneId;
           }
         }
+        if (pipe_away.get()) raid_data["in_zone"] = (entity != nullptr);
 
         raid_data["group"] = (member.GroupNumber == Zeal::GameStructures::RaidMember::kRaidUngrouped)
                                  ? "0"
@@ -289,8 +290,16 @@ void NamedPipe::main_loop() {
             group_data["level"] = member->Level;
             group_data["zone_id"] = member->ZoneId;
           }
+          if (pipe_away.get()) group_data["in_zone"] = true;
 
           group_array.push_back(group_data);
+        } else if (pipe_away.get() && strlen(group_info->Names[i]) > 0) {
+          // A named member with no entity is out of the zone: send the name only, so a consumer can tell
+          // "left the zone" from "left the group".
+          nlohmann::json away_data = nlohmann::json::object();
+          away_data["name"] = group_info->Names[i];
+          away_data["in_zone"] = false;
+          group_array.push_back(away_data);
         } else {
           continue;
         }
@@ -644,6 +653,20 @@ void NamedPipe::update_pipe_handles() {
   pipe_handle_queue.clear();
 }
 
+bool NamedPipe::parse_pipeaway_command(const std::vector<std::string> &args) {
+  if (args.size() > 1) {
+    if (args[1] == "on") {
+      pipe_away.set(true);
+    } else if (args[1] == "off") {
+      pipe_away.set(false);
+    }
+  } else {
+    pipe_away.set(!pipe_away.get());
+  }
+  Zeal::Game::print_chat("pipe out-of-zone members is now %s", pipe_away.get() ? "on" : "off");
+  return true;
+}
+
 NamedPipe::NamedPipe(ZealService *zeal) {
   zeal->tick->AddTickCallback([this]() { chat_msg(TICK_MESSAGE, 0); });
   zeal->chat_hook->add_print_chat_callback([this](const char *data, int color_index) { chat_msg(data, color_index); });
@@ -720,6 +743,8 @@ NamedPipe::NamedPipe(ZealService *zeal) {
                              Zeal::Game::print_chat("pipe consider is now %s", pipe_consider.get() ? "on" : "off");
                              return true;
                            });
+  zeal->commands_hook->Add("/pipeaway", {}, "toggle listing out of zone raid and group members on the pipe",
+                           [this](std::vector<std::string> &args) { return parse_pipeaway_command(args); });
   // Consider replies. The server only sends the faction standing in reply to a consider, and it reflects
   // the player's state at that moment (illusions, invisibility, faction buffs, being engaged).
   zeal->callbacks->AddPacket(
