@@ -11,7 +11,8 @@
 #include "json.hpp"
 #include "zeal_settings.h"
 
-enum struct pipe_data_type { log, label, gauge, player, custom, raid, group, death, item, spell, consider };
+// New types take explicit values so that builds carrying different optional types agree on the wire.
+enum struct pipe_data_type { log, label, gauge, player, custom, raid, group, death, item, spell, consider, cast = 12 };
 
 struct pipe_data {
   pipe_data_type type;
@@ -43,6 +44,10 @@ class NamedPipe {
 
   bool is_connected() const { return pipe_handles.size() != 0; }
 
+  // The /pipecasts handler, also called by the options window. is_pipe_casts() is the saved setting.
+  bool parse_pipecasts_command(const std::vector<std::string> &args);
+  bool is_pipe_casts() const { return pipe_casts.get(); }
+
  private:
   // How long an auto consider's reply is still expected (and kept out of chat). Generous so a lagged
   // reply stays quiet; zoning drops any that are still pending.
@@ -53,6 +58,7 @@ class NamedPipe {
   void write_spell_action(const Zeal::Packets::Action_Struct &action);
   void update_pipe_spells(const std::string &mode);
   void write_consider(const Zeal::Packets::Consider_Struct &consider);
+  void write_cast(const Zeal::Packets::BeginCast_Struct &cast);
   void auto_consider();
   bool handle_consider(const Zeal::Packets::Consider_Struct &consider);
   void add_new_pipe_handle(const HANDLE &handle);
@@ -61,6 +67,7 @@ class NamedPipe {
   ZealSetting<bool> pipe_verbose = {false, "Zeal", "PipeVerbose", false};
   ZealSetting<int> pipe_spells = {0, "Zeal", "PipeSpells", false};  // 0 off, 1 detrimental only, 2 all.
   ZealSetting<bool> pipe_consider = {false, "Zeal", "PipeConsider", false};
+  ZealSetting<bool> pipe_casts = {false, "Zeal", "PipeCasts", false};  // Who began casting, default off.
   int last_target_id = 0;                              // Spawn id of the target at the last auto_consider() check.
   // Spawn id -> request time of the consider auto_consider() sent and hasn't seen a reply to (one per spawn).
   std::unordered_map<int, ULONGLONG> auto_considers;

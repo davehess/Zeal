@@ -594,6 +594,36 @@ void NamedPipe::write_consider(const Zeal::Packets::Consider_Struct &consider) {
   write(consider_data.dump(), pipe_data_type::consider);
 }
 
+// With /pipecasts on, sent when another spawn begins casting. It carries only what the client's own
+// "<name> begins to cast a spell." message shows: who is casting. The spell and cast time in the
+// packet are deliberately not sent.
+void NamedPipe::write_cast(const Zeal::Packets::BeginCast_Struct &cast) {
+  const auto *self = Zeal::Game::get_self();
+  if (self && cast.caster_id == self->SpawnId) return;  // Own casts are already in the chat log.
+  const auto *ent = Zeal::Game::get_entity_by_id(static_cast<short>(cast.caster_id));
+  if (!ent) return;  // Only spawns the client knows (and can name).
+
+  nlohmann::json cast_data = nlohmann::json::object();
+  cast_data["caster_id"] = cast.caster_id;
+  cast_data["caster_name"] = std::string(Zeal::Game::trim_name(ent->Name));
+  cast_data["caster_type"] = ent->Type;  // EntityTypes
+  write(cast_data.dump(), pipe_data_type::cast);
+}
+
+bool NamedPipe::parse_pipecasts_command(const std::vector<std::string> &args) {
+  if (args.size() > 1) {
+    if (args[1] == "on") {
+      pipe_casts.set(true);
+    } else if (args[1] == "off") {
+      pipe_casts.set(false);
+    }
+  } else {
+    pipe_casts.set(!pipe_casts.get());
+  }
+  Zeal::Game::print_chat("pipe casts is now %s", pipe_casts.get() ? "on" : "off");
+  return true;
+}
+
 // With /pipeconsider on, considers each new NPC target so that its faction standing reaches the pipe
 // without the player having to /consider it. The reply is kept out of chat (see handle_consider).
 // At most one automatic consider per spawn is in flight: re-targeting a spawn whose reply is still
@@ -720,6 +750,16 @@ NamedPipe::NamedPipe(ZealService *zeal) {
                              Zeal::Game::print_chat("pipe consider is now %s", pipe_consider.get() ? "on" : "off");
                              return true;
                            });
+  zeal->commands_hook->Add("/pipecasts", {}, "toggle sending who began casting (never the spell) to the pipe",
+                           [this](std::vector<std::string> &args) { return parse_pipecasts_command(args); });
+  zeal->callbacks->AddPacket(
+      [this](UINT opcode, char *buffer, UINT len) {
+        if (!pipe_casts.get()) return false;  // Off by default: nothing else runs.
+        if (opcode == Zeal::Packets::BeginCast && len >= sizeof(Zeal::Packets::BeginCast_Struct) && is_connected())
+          write_cast(*reinterpret_cast<Zeal::Packets::BeginCast_Struct *>(buffer));
+        return false;  // continue processing
+      },
+      callback_type::WorldMessage);
   // Consider replies. The server only sends the faction standing in reply to a consider, and it reflects
   // the player's state at that moment (illusions, invisibility, faction buffs, being engaged).
   zeal->callbacks->AddPacket(
