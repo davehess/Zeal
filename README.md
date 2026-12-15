@@ -382,12 +382,13 @@ ___
       swinging hand, and null for an unknown hand, a special attack, bare hands or an incoming message.
       The damage bonus the server adds is not known to the client.
     - A `press` message is sent when you use a skill, whether or not anything shows in chat (a feign death, a
-      hide or sneak that fails): `skill` (`kick`, `round_kick`, `flying_kick`, `eagle_strike`, `tiger_claw`,
-      `dragon_punch`, `backstab`, `bash`, `throwing`, `feign_death`,
-      `hide`, `sneak`, `taunt`, `mend`, `disarm`, `instill_doubt`, `begging`, `pick_pockets`, `forage`,
-      `sense_traps`, `disarm_traps`, `bind_wound`; null for another skill), `skill_type`, `target_id` and `target`
-      (null when the skill takes no target) and `t`. It is the request the client sent, so it is sent even when the
-      server then refuses it (a skill not ready yet).
+      hide or sneak that fails, a taunt), so a skill's reuse timer can be followed from the moment it starts:
+      `skill` (`kick`, `round_kick`, `flying_kick`, `eagle_strike`, `tiger_claw`, `dragon_punch`, `backstab`,
+      `bash`, `throwing`, `feign_death`, `hide`, `sneak`, `taunt`, `mend`, `disarm`, `instill_doubt`, `begging`,
+      `pick_pockets`, `forage`, `sense_traps`, `disarm_traps`, `bind_wound`, `fishing`, `shield`, `discipline`;
+      null for another combat ability), `skill_type` (null for `shield` and `discipline`), `disc_id` (disciplines
+      only), `target_id` and `target` (null when the skill takes no target) and `t`. It is the request the client
+      sent, so it is sent even when the server then refuses it (a skill not ready yet).
 
 - `/playerclickthru`
   - **Arguments:** `on`, `off`
