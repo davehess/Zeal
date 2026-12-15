@@ -739,8 +739,8 @@ void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
   if (weapon_char && outgoing && !strcmp(hand, "secondary")) weapon = weapon_char->Inventory.Secondary;
   if (weapon && weapon->Type == 0) {
     melee["weapon_id"] = weapon->ID;
-    melee["weapon_dmg"] = weapon->Damage;
-    melee["weapon_delay"] = weapon->AttackDelay;
+    melee["weapon_dmg"] = weapon->Common.Damage;
+    melee["weapon_delay"] = weapon->Common.AttackDelay;
   } else {
     melee["weapon_id"] = nullptr;
     melee["weapon_dmg"] = nullptr;
