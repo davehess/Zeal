@@ -73,6 +73,7 @@ class NamedPipe {
   ULONGLONG last_aa_check = 0;  // GetTickCount64() of the last /pipeaa check.
   size_t last_aa_clients = 0;   // Pipe clients at the last check; a new one gets the ranks again.
   std::string last_aa_data;     // Last aa message sent, so an unchanged one isn't repeated.
+  std::string last_aa_character;  // Character the last aa message was sent for.
   int last_target_id = 0;                              // Spawn id of the target at the last auto_consider() check.
   // Spawn id -> request time of the consider auto_consider() sent and hasn't seen a reply to (one per spawn).
   std::unordered_map<int, ULONGLONG> auto_considers;
