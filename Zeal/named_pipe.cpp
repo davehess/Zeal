@@ -667,6 +667,7 @@ void NamedPipe::set_pipe_file(bool enable) {
   if (!enable) snapshot_remove_file();  // So a page can tell the feed is gone.
   snapshot_retry_after = 0;
   snapshot_announced = false;
+  snapshot_no_logs_announced = false;
 }
 
 void NamedPipe::snapshot_close() {
@@ -773,6 +774,11 @@ void NamedPipe::snapshot_write() {
     std::error_code ec;
     if (!std::filesystem::is_directory(std::filesystem::path(path).parent_path(), ec) || ec) {
       snapshot_retry_after = now + kSnapshotRetryMs;  // No Logs folder: create nothing, try again later.
+      if (!snapshot_no_logs_announced) {
+        snapshot_no_logs_announced = true;
+        Zeal::Game::print_chat(
+            "Pipe file: no Logs folder yet. Turn on /log once (or create the Logs folder) and it starts writing.");
+      }
       return;
     }
 
