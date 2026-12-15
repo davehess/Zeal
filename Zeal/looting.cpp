@@ -175,7 +175,9 @@ namespace {
 // all = every corpse, yours included; npc = mobs only. Zeal hides them itself with the flags the client's own
 // /hidecorpses sets (IsInvisible, see game_structures.h), so nothing depends on the client remembering a mode.
 constexpr int kAutoOff = 0, kAutoAll = 1, kAutoAllButGroup = 2, kAutoNpc = 3, kAutoPlayers = 4;
-constexpr int kAutoZonePassesMs[] = {3000, 8000, 15000};  // Corpses keep arriving for a few seconds after zone-in.
+// Corpses keep arriving for a while after zone-in; the 30 s pass covers a slow load (a busy Plane of Knowledge).
+constexpr int kAutoZonePassesMs[] = {3000, 8000, 15000, 30000};
+constexpr int kAutoZonePasses = sizeof(kAutoZonePassesMs) / sizeof(kAutoZonePassesMs[0]);
 constexpr int kAutoDeathDelayMs = 1000;                    // Lets the client turn the dying entity into a corpse.
 
 const char *auto_mode_name(int mode) {
@@ -238,8 +240,8 @@ void Looting::schedule_auto_hide_corpses() {
   const ULONGLONG now = GetTickCount64();
   if (last_scheduled && now - last_scheduled < 2000) return;
   last_scheduled = now;
-  for (int i = 0; i < 3; i++) {
-    const bool last = (i == 2);
+  for (int i = 0; i < kAutoZonePasses; i++) {
+    const bool last = (i == kAutoZonePasses - 1);
     ZealService::get_instance()->callbacks->AddDelayed(
         [this, last]() {
           static bool announced = false;
