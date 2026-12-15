@@ -699,7 +699,7 @@ void NamedPipe::snapshot_announce(const std::string &path, size_t bytes) {
     }
   }
   if (spinning)
-    Zeal::Game::print_chat("This is a hard disk drive: constant writes can cause stutter. Mimic's local bridge needs no file.");
+    Zeal::Game::print_chat("This is a hard disk drive: constant writes can cause stutter.");
   else if (!known)
     Zeal::Game::print_chat("Drive type unknown: on a hard disk drive constant writes can cause stutter.");
 }
