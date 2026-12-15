@@ -114,7 +114,7 @@ void hook::replace_vtable() {
 
   // Save the original destination for restoration at deletion.
   orig_byte_count = 4;
-  memcpy(original_bytes, &patch_address, orig_byte_count);
+  memcpy(original_bytes, (LPVOID)patch_address, orig_byte_count);
 
   // Finally replace the vtable entry.
   mem::write<int>(patch_address, replacement_callee_addr);
