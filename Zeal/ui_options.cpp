@@ -444,6 +444,9 @@ void ui_options::InitGeneral() {
   ui->AddCheckboxCallback(wnd, "Zeal_PipeAway", [](Zeal::GameUI::BasicWnd *wnd) {
     ZealService::get_instance()->pipe->parse_pipeaway_command({"/pipeaway", wnd->Checked ? "on" : "off"});
   });
+  ui->AddCheckboxCallback(wnd, "Zeal_PipeAA", [](Zeal::GameUI::BasicWnd *wnd) {
+    ZealService::get_instance()->pipe->parse_pipeaa_command({"/pipeaa", wnd->Checked ? "on" : "off"});
+  });
   ui->AddCheckboxCallback(wnd, "Zeal_AbbreviatedChat", [](Zeal::GameUI::BasicWnd *wnd) {
     ZealService::get_instance()->chat_hook->UseAbbreviatedChat.set(wnd->Checked);
   });
@@ -1159,6 +1162,7 @@ void ui_options::UpdateOptionsGeneral() {
   if (ZealService::get_instance()->pipe)
     ui->SetChecked("Zeal_PipeCasts", ZealService::get_instance()->pipe->is_pipe_casts());
   ui->SetChecked("Zeal_PipeAway", ZealService::get_instance()->pipe->is_pipe_away());
+  ui->SetChecked("Zeal_PipeAA", ZealService::get_instance()->pipe->is_pipe_aa());
   ui->SetComboValue("Zeal_FPS_Combobox", fps_limit_selection);
   ui->SetComboValue("Zeal_LockToggleBag_Combobox",
                     ZealService::get_instance()->utils->setting_lock_toggle_bag_slot.get());

@@ -22,6 +22,9 @@ Summarizes notable changes to Zeal
   - Every raid and group entry carries `in_zone`; with the option off the output is unchanged
 * Zeal pipe: the `player` message (type 3) now carries `run_speed`, your current
   movement speed as the same percentage the map's speed text shows
+* Added `/pipeaa` (and a "Pipe AA" options checkbox), off by default
+  - Sends the player's own trained AA ranks over the pipe as an `aa`
+    message (type 13), at most every 5 seconds and only on change
 
 ## [1.5.2] - 2026/11/25
 

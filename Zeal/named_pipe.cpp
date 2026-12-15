@@ -227,6 +227,7 @@ bool IsPipeConnected(HANDLE hPipe) {
 void NamedPipe::main_loop() {
   update_pipe_handles();  // Handle thread synchronization.
   auto_consider();
+  write_aa();
 
   if (!is_connected() || pipe_delay.get() <= 0)  // Don't waste cpu time if not connected or disabled.
     return;
@@ -673,6 +674,62 @@ void NamedPipe::auto_consider() {
   Zeal::Game::do_consider(target, " ");
 }
 
+// With /pipeaa on, sends the player's own trained AA ranks (as shown in the AA window) at most once every
+// kAAIntervalMs, and only when they changed or a pipe client connected since the last check.
+void NamedPipe::write_aa() {
+  if (!pipe_aa.get()) return;
+  if (!is_connected()) {
+    last_aa_clients = 0;
+    return;
+  }
+  ULONGLONG now = GetTickCount64();
+  if (now - last_aa_check < kAAIntervalMs) return;
+  last_aa_check = now;
+
+  auto *char_info = Zeal::Game::get_char_info();
+  auto *self = Zeal::Game::get_self();
+  if (!Zeal::Game::is_in_game() || !char_info || !self) return;
+
+  // Name is unverified: it assumes AltAdvManager::abilities[] shares GetAbility()'s index (both cover 0-226). To
+  // confirm in game: id 94 should read "Jam Fest" and id 192 "Ayonae's Tutelage" (see item_display.cpp).
+  const auto *alt_adv_mgr = Zeal::GameStructures::AltAdvManager::get_manager();
+  nlohmann::json aa_array = nlohmann::json::array();
+  for (int aa_id = 1; aa_id <= 226; ++aa_id) {  // GetAbility()'s valid range.
+    int rank = char_info->GetAbility(aa_id);
+    if (rank <= 0) continue;
+    nlohmann::json aa = {{"id", aa_id}, {"rank", rank}};
+    const auto *ability = alt_adv_mgr ? alt_adv_mgr->abilities[aa_id] : nullptr;
+    if (ability && ability->LabelId != 0xffffffff) {
+      const char *label = Zeal::Game::get_string(ability->LabelId);
+      if (label && label[0]) aa["name"] = label;
+    }
+    aa_array.push_back(aa);
+  }
+
+  std::string data = aa_array.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+  // Messages are tagged with the character's name, so a different character resends even an identical list.
+  if (data == last_aa_data && self->Name == last_aa_character && pipe_handles.size() <= last_aa_clients) {
+    last_aa_clients = pipe_handles.size();
+    return;
+  }
+  last_aa_clients = pipe_handles.size();
+  last_aa_data = data;
+  last_aa_character = self->Name;
+  write(data, pipe_data_type::aa);
+}
+
+bool NamedPipe::parse_pipeaa_command(const std::vector<std::string> &args) {
+  if (args.size() > 1 && args[1] == "on")
+    pipe_aa.set(true);
+  else if (args.size() > 1 && args[1] == "off")
+    pipe_aa.set(false);
+  else if (args.size() <= 1)
+    pipe_aa.set(!pipe_aa.get());
+  if (!pipe_aa.get()) last_aa_data.clear();  // Turning it back on sends the ranks again.
+  Zeal::Game::print_chat("pipe aa is now %s", pipe_aa.get() ? "on" : "off");
+  return true;
+}
+
 // Returns true when the reply answers a consider sent by auto_consider(), in which case the client does
 // not process it, so the consider message isn't printed to chat. Replies to the player's own considers
 // are left alone. Replies carry nothing that says who asked, so a manual consider racing an automatic
@@ -909,6 +966,8 @@ NamedPipe::NamedPipe(ZealService *zeal) {
       callback_type::WorldMessage);
   zeal->commands_hook->Add("/pipeaway", {}, "toggle listing out of zone raid and group members on the pipe",
                            [this](std::vector<std::string> &args) { return parse_pipeaway_command(args); });
+  zeal->commands_hook->Add("/pipeaa", {}, "toggle sending your own AA ranks over the pipe",
+                           [this](std::vector<std::string> &args) { return parse_pipeaa_command(args); });
   // Consider replies. The server only sends the faction standing in reply to a consider, and it reflects
   // the player's state at that moment (illusions, invisibility, faction buffs, being engaged).
   zeal->callbacks->AddPacket(

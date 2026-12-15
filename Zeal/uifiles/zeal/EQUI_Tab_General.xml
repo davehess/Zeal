@@ -941,6 +941,36 @@
       <PressedFlyby>A_BtnPressedFlyby</PressedFlyby>
     </ButtonDrawTemplate>
   </Button>
+  <Button item="Zeal_PipeAA">
+    <ScreenID>Zeal_PipeAA</ScreenID>
+    <RelativePosition>true</RelativePosition>
+    <Location>
+      <X>185</X>
+      <Y>633</Y>
+    </Location>
+    <Size>
+      <CX>150</CX>
+      <CY>20</CY>
+    </Size>
+    <Style_VScroll>false</Style_VScroll>
+    <Style_HScroll>false</Style_HScroll>
+    <Style_Transparent>false</Style_Transparent>
+    <Style_Checkbox>true</Style_Checkbox>
+    <TooltipReference>Sends your own AA ranks over the pipe (/pipeaa).</TooltipReference>
+    <Text>Pipe AA</Text>
+    <TextColor>
+      <R>255</R>
+      <G>255</G>
+      <B>255</B>
+    </TextColor>
+    <ButtonDrawTemplate>
+      <Normal>A_BtnNormal</Normal>
+      <Pressed>A_BtnPressed</Pressed>
+      <Flyby>A_BtnFlyby</Flyby>
+      <Disabled>A_BtnDisabled</Disabled>
+      <PressedFlyby>A_BtnPressedFlyby</PressedFlyby>
+    </ButtonDrawTemplate>
+  </Button>
 
   <!-- Second column -->
   <Label item="Zeal_HoverTimeout_Label">
@@ -2304,6 +2334,7 @@
     <Pieces>Zeal_PipeMelee</Pieces>
     <Pieces>Zeal_PipeCasts</Pieces>
     <Pieces>Zeal_PipeAway</Pieces>
+    <Pieces>Zeal_PipeAA</Pieces>
     <!-- First column. -->
     <Pieces>Zeal_HideCorpse</Pieces>
     <Pieces>Zeal_BlueCon</Pieces>

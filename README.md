@@ -377,6 +377,11 @@ ___
   - **Description:** lists raid and group members who are out of the zone on the pipe, marked with
     `"in_zone": false`, instead of dropping them from the `group` message (default `off`).
 
+- `/pipeaa`
+  - **Arguments:** `on`, `off`, or none to toggle
+  - **Description:** while a pipe is connected, sends your own trained AA ranks as an `aa` message
+    (default `off`). Also on the options window's General tab ("Pipe AA").
+
 - `/playerclickthru`
   - **Arguments:** `on`, `off`
   - **Description:** Disables (on) left click targeting of other players (excludes self).
@@ -1059,6 +1064,20 @@ who is casting and nothing about the spell: no spell id, name or cast time.
 - Your own casts are not sent, and nothing is sent for a caster the client does not know.
 - Nothing is sent for a caster you cannot see or target: invisible without see invisible, an
   untargetable spawn, or one whose model is hidden. This is the same test the client uses for targeting.
+
+#### AA ranks
+With `/pipeaa on`, an `aa` message (type 13) lists the player's own trained AAs, as the AA window shows
+them. It is checked at most once every 5 seconds and only sent when the list changed, or when a pipe
+client connected since the last one, or you log in a different character.
+
+```json
+[ { "id": 3, "rank": 2, "name": "<AA window label>" }, { "id": 41, "rank": 1 } ]
+```
+
+- `id` - the AA's index (1-226), `rank` - its trained rank, only AAs with a rank are listed
+- `name` - the AA window label, omitted if the client has none for it. Unverified: it assumes the client's
+  label table uses the same index as `id` (check that id 94 reads "Jam Fest")
+- Reuse timers of activated AAs are not included.
 
 ---
 ### Tick Timer
