@@ -20,6 +20,8 @@ Summarizes notable changes to Zeal
   - Group members who are out of the zone are sent as `{"name": ..., "in_zone": false}` instead
     of being dropped, so a consumer can tell zoning from leaving the group
   - Every raid and group entry carries `in_zone`; with the option off the output is unchanged
+* Zeal pipe: the `player` message (type 3) now carries `run_speed`, your current
+  movement speed as the same percentage the map's speed text shows
 
 ## [1.5.2] - 2026/11/25
 

@@ -354,7 +354,7 @@ ___
 - `/pipeverbose`
   - **Arguments:** `None`
   - **Description:** toggles on/off extra output raid and group member info fields (hp, zone and
-    the `appearance` object)
+    the `appearance` object) and your own `run_speed` in the `player` message
 
 - `/pipespells`
   - **Arguments:** `all`, `detrimental`, `off`
@@ -930,6 +930,12 @@ targeting it:
 
 Both are omitted when there is no pet or its entity can't be found. Unlike `target_loc` there is
 no distance limit, since it is your own pet.
+
+With `/pipeverbose` on, the `player` message also carries your own movement speed:
+- `run_speed` - your current speed as the same whole-number percentage the map's speed text shows (Zeal
+  options, Map tab, "Add speed text"): the client's movement speed (your mount's while riding) relative
+  to the base run speed of 0.7. It is 0 while standing still and 100 while running with no movement
+  buffs. Omitted when `/pipeverbose` is off.
 
 #### Raid and group appearance
 With `/pipeverbose` on, `raid` (type 5) and `group` (type 6) members that are in the zone with you
