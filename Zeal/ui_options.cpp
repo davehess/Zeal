@@ -20,6 +20,7 @@
 #include "looting.h"
 #include "memory.h"
 #include "music.h"
+#include "named_pipe.h"
 #include "nameplate.h"
 #include "npc_give.h"
 #include "outputfile.h"
@@ -432,6 +433,9 @@ void ui_options::InitColors() {
 void ui_options::InitGeneral() {
   if (!wnd) return;
   /*add callbacks when the buttons are pressed in the options window*/
+  ui->AddCheckboxCallback(wnd, "Zeal_PipeAA", [](Zeal::GameUI::BasicWnd *wnd) {
+    ZealService::get_instance()->pipe->parse_pipeaa_command({"/pipeaa", wnd->Checked ? "on" : "off"});
+  });
   ui->AddCheckboxCallback(wnd, "Zeal_AbbreviatedChat", [](Zeal::GameUI::BasicWnd *wnd) {
     ZealService::get_instance()->chat_hook->UseAbbreviatedChat.set(wnd->Checked);
   });
@@ -1117,6 +1121,7 @@ void ui_options::UpdateOptionsGeneral() {
   ui->SetChecked("Zeal_AbbreviatedChat",
                  ZealService::get_instance()->ZealService::get_instance()->chat_hook->UseAbbreviatedChat.get());
   ui->SetChecked("Zeal_ClassChatColors", ZealService::get_instance()->chat_hook->UseClassChatColors.get());
+  ui->SetChecked("Zeal_PipeAA", ZealService::get_instance()->pipe->is_pipe_aa());
   ui->SetComboValue("Zeal_FPS_Combobox", fps_limit_selection);
   ui->SetComboValue("Zeal_LockToggleBag_Combobox",
                     ZealService::get_instance()->utils->setting_lock_toggle_bag_slot.get());
