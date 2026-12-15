@@ -7,7 +7,10 @@
 #include <cctype>
 #include <chrono>
 #include <fstream>
+#include <memory>
 #include <sstream>
+
+#include <sddl.h>
 
 #include "callbacks.h"
 #include "chat.h"
@@ -68,6 +71,13 @@ static bool is_local_ipv4(const unsigned (&o)[4]) {
   return o[0] == 127 || o[0] == 10 || (o[0] == 172 && o[1] >= 16 && o[1] <= 31) || (o[0] == 192 && o[1] == 168);
 }
 
+// Names that mean the live server, in a host entry or in the world name the client uses.
+static bool names_live_server(const std::string &value) {
+  std::string low = lower(value);
+  return low.find("pq.proj") != std::string::npos || low.find("projectquarm") != std::string::npos ||
+         low.find("takproject") != std::string::npos;
+}
+
 // The literal strings "localhost" and "::1" (optionally bracketed, optionally with a port) are accepted as text.
 static bool is_loopback_literal(const std::string &value) {
   std::string v = lower(value);
@@ -78,7 +88,7 @@ static bool is_loopback_literal(const std::string &value) {
   return false;
 }
 
-bool CmdPipe::hosts_are_local(const std::string &eqhost_text) {
+bool CmdPipe::hosts_are_local(const std::string &eqhost_text, std::string &why) {
   std::istringstream stream(eqhost_text);
   std::string line;
   int host_count = 0;
@@ -88,30 +98,61 @@ bool CmdPipe::hosts_are_local(const std::string &eqhost_text) {
     if (_stricmp(trim(line.substr(0, eq)).c_str(), "Host") != 0) continue;
     ++host_count;
     std::string value = trim(line.substr(eq + 1));
-    std::string low = lower(value);
-    if (low.find("pq.proj") != std::string::npos || low.find("projectquarm") != std::string::npos) return false;
+    if (names_live_server(value)) {
+      why = "eqhost.txt host names the live server";
+      return false;
+    }
     unsigned octets[4];
     if (is_loopback_literal(value)) continue;
-    if (!parse_ipv4_host(value, octets) || !is_local_ipv4(octets)) return false;
+    if (!parse_ipv4_host(value, octets) || !is_local_ipv4(octets)) {
+      why = "eqhost.txt points at a non-local server";
+      return false;
+    }
   }
-  return host_count > 0;  // An empty file or one with no Host entry is refused.
+  if (host_count == 0) {
+    why = "eqhost.txt has no Host entry";
+    return false;  // An empty file or one with no Host entry is refused.
+  }
+  return true;
 }
 
-// GATE. Evaluated once at startup. If this fails the pipe is never created, whatever the setting says.
-bool CmdPipe::gate_allows_pipe() const {
+// GATE. Every condition must hold. Evaluated at every zone-in and when the pipe is switched on.
+// check_world is false before a character is in the world (the client's world name is not known yet).
+bool CmdPipe::evaluate_gate(bool check_world, std::string &why) const {
   std::ifstream file(Zeal::Game::get_game_path() / "eqhost.txt", std::ios::binary);
-  if (!file) return false;
+  if (!file) {
+    why = "eqhost.txt is missing or unreadable";
+    return false;
+  }
   std::stringstream buffer;
   buffer << file.rdbuf();
-  if (file.bad()) return false;
-  return hosts_are_local(buffer.str());
+  if (file.bad()) {
+    why = "eqhost.txt is unreadable";
+    return false;
+  }
+  if (!hosts_are_local(buffer.str(), why)) return false;
+  if (check_world) {
+    // The client names its per-world files (UI_<name>_<tag>.ini, eqlog_<name>_<tag>.txt) with the same tag.
+    std::string tag = Zeal::Game::get_host_tag();
+    if (!tag.empty() && tag[0] == '_') tag.erase(0, 1);
+    if (tag.empty()) {
+      why = "world name is unreadable";
+      return false;
+    }
+    if (names_live_server(tag)) {
+      why = "world name '" + tag + "' is the live server";
+      return false;
+    }
+  }
+  return true;
 }
 
 CmdPipe::CmdPipe(ZealService *zeal_service) : zeal(zeal_service) {
   name += std::to_string(GetCurrentProcessId());
-  gate_ok = gate_allows_pipe();
   zeal->callbacks->AddGeneric([this]() { main_loop(); });
   zeal->callbacks->AddGeneric([this]() { announce_pending = true; }, callback_type::EnterZone);
+  // Persistent on-screen line while the pipe is open, drawn the way the floating combat text draws.
+  zeal->callbacks->AddGeneric([this]() { render_indicator(); }, callback_type::DrawWindows);
   // Collect the chat lines for a command's result. Runs where chat is printed (the main thread). This is a
   // separate listener; the existing pipe's own chat hook is untouched.
   zeal->chat_hook->add_print_chat_callback([this](const char *data, int color_index) {
@@ -119,8 +160,9 @@ CmdPipe::CmdPipe(ZealService *zeal_service) : zeal(zeal_service) {
     std::string text(data);
     text.erase(std::remove_if(text.begin(), text.end(), [](unsigned char c) { return !std::isprint(c); }), text.end());
     if (text.size() > kMaxLineChars) text.resize(kMaxLineChars);
+    if (text.rfind("[cmd-pipe] ", 0) == 0 || text.rfind("[harness] ", 0) == 0) return;  // Our own status lines.
     for (auto &c : captures)
-      if (c.lines.size() < kMaxCaptureLines) c.lines.push_back(text);
+      if (c.chat.size() < kMaxCaptureLines) c.chat.push_back(text);
   });
   zeal->commands_hook->Add("/cmdpipe", {}, "harness build: /cmdpipe on|off opens or closes the command pipe",
                            [this](std::vector<std::string> &args) {
@@ -132,10 +174,10 @@ CmdPipe::CmdPipe(ZealService *zeal_service) : zeal(zeal_service) {
                              }
                              return true;
                            });
-  if (command_pipe.get() && gate_ok) start_pipe();
+  // Nothing is created here: the pipe opens at the first zone-in, after the whole gate has been checked.
 }
 
-CmdPipe::~CmdPipe() { stop_pipe(); }
+CmdPipe::~CmdPipe() { stop_pipe("command pipe closed"); }
 
 void CmdPipe::start_pipe() {
   if (running) return;
@@ -145,67 +187,161 @@ void CmdPipe::start_pipe() {
   created_message_pending = true;
 }
 
-void CmdPipe::stop_pipe() {
+// Main thread. Joins the worker. Requests still waiting are answered with the reason.
+void CmdPipe::stop_pipe(const char *reject_reason) {
   if (!running && !pipe_thread.joinable()) return;
   end_thread = true;
   if (pipe_thread.joinable()) pipe_thread.join();  // Join, never detach.
   running = false;
   std::lock_guard<std::mutex> lock(queue_mutex);
+  for (auto &c : pending_lines) {
+    Reply r;
+    r.id = c.id;
+    r.cmd = c.cmd;
+    r.error = reject_reason;
+    if (replies.size() < kMaxPendingReplies) replies.push_back(std::move(r));
+  }
   pending_lines.clear();
   worker_messages.clear();
 }
 
-// Main thread. Handles /cmdpipe on|off. The setting is the opt-in and the gate must also pass.
+// Main thread. Handles /cmdpipe on|off. The setting is the opt-in and the whole gate must also pass.
 void CmdPipe::set_enabled(bool on) {
   command_pipe.set(on);
   if (!on) {
     if (running) {
-      stop_pipe();
+      stop_pipe("command pipe closed");
       Zeal::Game::print_chat("[harness] command pipe closed");
     } else {
       Zeal::Game::print_chat("[harness] command pipe is off");
     }
     return;
   }
-  if (!gate_ok) {
-    Zeal::Game::print_chat("[harness] command pipe off: eqhost.txt points at a non-local server");
+  std::string why;
+  if (!evaluate_gate(Zeal::Game::is_in_game(), why)) {
+    Zeal::Game::print_chat("[harness] command pipe off: %s", why.c_str());
     return;
   }
-  start_pipe();
+  if (!running) start_pipe();
+  if (!Zeal::Game::is_in_game()) Zeal::Game::print_chat("[harness] command pipe on once in game (world name is checked then)");
+  announce_pending = true;
+}
+
+// Main thread, at the first in-game tick after every zone-in.
+void CmdPipe::recheck_at_zone_in() {
+  if (!command_pipe.get()) {
+    if (running) stop_pipe("command pipe closed");
+    Zeal::Game::print_chat("[harness] command pipe off (CommandPipe setting is off; /cmdpipe on)");
+    return;
+  }
+  std::string why;
+  if (!evaluate_gate(true, why)) {
+    bool was_open = running;
+    if (running) stop_pipe("gate closed");
+    Zeal::Game::print_chat(was_open ? "[harness] command pipe closed: %s" : "[harness] command pipe off: %s",
+                           why.c_str());
+    return;
+  }
+  if (!running) start_pipe();
+  Zeal::Game::print_chat("[harness] command pipe ON (pid %lu)", GetCurrentProcessId());
+}
+
+void CmdPipe::render_indicator() {
+  if (!running || !Zeal::Game::is_in_game() || !Zeal::Game::is_gui_visible()) return;
+  auto *wnd_manager = Zeal::Game::get_wnd_manager();
+  if (!wnd_manager) return;
+  Zeal::GameUI::CTextureFont *fnt = wnd_manager->GetFont(3);
+  if (!fnt) return;
+  int screen_x = Zeal::Game::get_screen_resolution_x();
+  int screen_y = Zeal::Game::get_screen_resolution_y();
+  fnt->DrawWrappedText("CMD PIPE: local", Zeal::GameUI::CXRect(8, 8, 300, 28),
+                       Zeal::GameUI::CXRect(0, 0, 2 * screen_x, 2 * screen_y), 0xFFFF8000, 1, 0);
 }
 
 void CmdPipe::post_message(const std::string &msg) {
   std::lock_guard<std::mutex> lock(queue_mutex);
-  if (worker_messages.size() < 8) worker_messages.push_back(msg);
+  if (worker_messages.size() < 16) worker_messages.push_back(msg);
 }
 
-// Worker thread. Accepts "/command" or {"id":"<up to 32 chars>","cmd":"/..."}.
+void CmdPipe::queue_reply(Reply reply) {
+  std::lock_guard<std::mutex> lock(queue_mutex);
+  if (replies.size() < kMaxPendingReplies) replies.push_back(std::move(reply));
+}
+
+// Worker thread. One JSON object per line:
+//   {"id":"<up to 32 chars>","cmd":"<anything the chat box accepts>","wait_ms":500}   (wait_ms optional, 0..5000)
+//   {"id":"...","query":"inventory"|"windows"}                                         (phase 2: not implemented)
+// Every request gets exactly one reply, accepted or not.
 void CmdPipe::accept_line(const std::string &line) {
-  Command command;
-  if (!line.empty() && line[0] == '/') {
-    command.cmd = line;
-  } else if (!line.empty() && line[0] == '{') {
-    try {
-      nlohmann::json j = nlohmann::json::parse(line);
-      if (!j.is_object() || !j.contains("id") || !j.contains("cmd") || !j["id"].is_string() ||
-          !j["cmd"].is_string())
-        return;
-      command.id = j["id"].get<std::string>();
-      command.cmd = j["cmd"].get<std::string>();
-    } catch (...) {
-      return;
-    }
-    if (command.id.size() > kMaxIdChars) return;
-    for (unsigned char c : command.id)
-      if (c < 0x20 || c == 0x7f) return;
-  } else {
+  Reply bad;  // Used for every rejection below.
+  nlohmann::json j;
+  try {
+    j = nlohmann::json::parse(line);
+  } catch (...) {
+    bad.error = "bad JSON";
+    queue_reply(std::move(bad));
     return;
   }
-  if (command.cmd.empty() || command.cmd[0] != '/' || command.cmd.size() > kMaxLineChars) return;
+  if (!j.is_object() || !j.contains("id") || !j["id"].is_string()) {
+    bad.error = "bad JSON";
+    queue_reply(std::move(bad));
+    return;
+  }
+  Command command;
+  command.id = j["id"].get<std::string>();
+  if (command.id.size() > kMaxIdChars) {
+    bad.error = "id too long";
+    queue_reply(std::move(bad));
+    return;
+  }
+  for (unsigned char c : command.id)
+    if (c < 0x20 || c == 0x7f) {
+      bad.error = "bad id";
+      queue_reply(std::move(bad));
+      return;
+    }
+  bad.id = command.id;
+  if (j.contains("query")) {
+    bad.error = "query not implemented";
+    queue_reply(std::move(bad));
+    return;
+  }
+  if (!j.contains("cmd") || !j["cmd"].is_string()) {
+    bad.error = "missing cmd";
+    queue_reply(std::move(bad));
+    return;
+  }
+  command.cmd = j["cmd"].get<std::string>();
+  bad.cmd = command.cmd;
+  if (command.cmd.empty() || command.cmd.size() > kMaxLineChars) {
+    bad.error = "bad cmd";
+    queue_reply(std::move(bad));
+    return;
+  }
   for (unsigned char c : command.cmd)
-    if (c < 0x20 || c == 0x7f) return;  // No control characters inside a command.
-  std::lock_guard<std::mutex> lock(queue_mutex);
-  if (pending_lines.size() < kMaxPendingLines) pending_lines.push_back(std::move(command));  // Extras are dropped.
+    if (c < 0x20 || c == 0x7f) {  // No control characters inside a command.
+      bad.error = "bad cmd";
+      queue_reply(std::move(bad));
+      return;
+    }
+  if (j.contains("wait_ms")) {
+    if (!j["wait_ms"].is_number()) {
+      bad.error = "bad wait_ms";
+      queue_reply(std::move(bad));
+      return;
+    }
+    double w = j["wait_ms"].get<double>();
+    command.wait_ms = static_cast<int>(std::clamp(w, 0.0, static_cast<double>(kMaxWaitMs)));
+  }
+  {
+    std::lock_guard<std::mutex> lock(queue_mutex);
+    if (pending_lines.size() < kMaxPendingLines) {
+      pending_lines.push_back(std::move(command));
+      return;
+    }
+  }
+  bad.error = "queue full";
+  queue_reply(std::move(bad));
 }
 
 // Reads from a connected client until it disconnects or the thread is told to stop.
@@ -237,7 +373,7 @@ void CmdPipe::read_lines(HANDLE pipe_handle) {
       if (c == '\n') {
         if (!discarding) {
           if (!line.empty() && line.back() == '\r') line.pop_back();
-          accept_line(line);
+          if (!line.empty()) accept_line(line);
         }
         line.clear();
         discarding = false;
@@ -246,6 +382,9 @@ void CmdPipe::read_lines(HANDLE pipe_handle) {
         if (line.size() > kMaxLineChars + 1) {  // +1 leaves room for a '\r' before the newline.
           line.clear();
           discarding = true;
+          Reply r;
+          r.error = "line too long";
+          queue_reply(std::move(r));
         }
       }
     }
@@ -253,13 +392,43 @@ void CmdPipe::read_lines(HANDLE pipe_handle) {
   CloseHandle(overlapped.hEvent);
 }
 
+// Security descriptor that grants access to the current user only (nobody else, not even administrators).
+static bool make_current_user_only(SECURITY_ATTRIBUTES &sa, PSECURITY_DESCRIPTOR &sd_out) {
+  HANDLE token = NULL;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+  DWORD size = 0;
+  GetTokenInformation(token, TokenUser, NULL, 0, &size);
+  std::vector<char> buf(size ? size : 1);
+  LPSTR sid_text = NULL;
+  bool ok = size && GetTokenInformation(token, TokenUser, buf.data(), size, &size) &&
+            ConvertSidToStringSidA(reinterpret_cast<TOKEN_USER *>(buf.data())->User.Sid, &sid_text);
+  CloseHandle(token);
+  if (!ok) return false;
+  std::string sddl = std::string("D:P(A;;GA;;;") + sid_text + ")";
+  LocalFree(sid_text);
+  sd_out = NULL;
+  if (!ConvertStringSecurityDescriptorToSecurityDescriptorA(sddl.c_str(), SDDL_REVISION_1, &sd_out, NULL)) return false;
+  sa.nLength = sizeof(sa);
+  sa.lpSecurityDescriptor = sd_out;
+  sa.bInheritHandle = FALSE;
+  return true;
+}
+
 void CmdPipe::server_thread() {
   while (!end_thread) {
-    // Inbound only, byte mode, default security (current user only), local clients only, one instance.
+    SECURITY_ATTRIBUTES sa = {};
+    PSECURITY_DESCRIPTOR sd = NULL;
+    if (!make_current_user_only(sa, sd)) {  // Fail closed: never fall back to a weaker descriptor.
+      post_message("[harness] command pipe could not be secured");
+      Sleep(100);
+      continue;
+    }
+    // Inbound only, byte mode, current user only, local clients only, one instance.
     HANDLE pipe_handle = CreateNamedPipeA(
         name.c_str(), PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
         PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 512, 4096,
-        NMPWAIT_USE_DEFAULT_WAIT, NULL);
+        NMPWAIT_USE_DEFAULT_WAIT, &sa);
+    LocalFree(sd);
     if (pipe_handle == INVALID_HANDLE_VALUE) {
       post_message("[harness] command pipe could not be created");
       Sleep(100);  // No spin on failure.
@@ -296,52 +465,80 @@ void CmdPipe::server_thread() {
     }
     CloseHandle(overlapped.hEvent);
     if (connected) {
+      post_message("[harness] command pipe client connected");
       read_lines(pipe_handle);
       DisconnectNamedPipe(pipe_handle);
+      post_message("[harness] command pipe client disconnected");
     }
     CloseHandle(pipe_handle);
   }
 }
 
-// Sends one command_result message per finished capture, on the existing outbound pipe, only when a client is
-// connected to it.
+// Main thread. Sends one command_result on the existing outbound pipe, only when a client is connected to it.
+void CmdPipe::send_reply(const Reply &reply) {
+  if (!zeal->pipe || !zeal->pipe->is_connected()) return;
+  nlohmann::json result = {{"id", reply.id},
+                           {"cmd", reply.cmd},
+                           {"accepted", reply.accepted},
+                           {"error", reply.accepted ? nlohmann::json(nullptr) : nlohmann::json(reply.error)},
+                           {"chat", reply.chat}};
+  zeal->pipe->write(result.dump(), pipe_data_type::command_result);
+}
+
+void CmdPipe::flush_replies() {
+  std::deque<Reply> out;
+  {
+    std::lock_guard<std::mutex> lock(queue_mutex);
+    out.swap(replies);
+  }
+  for (auto &r : out) send_reply(r);
+}
+
 void CmdPipe::send_finished_captures(bool flush_all) {
   ULONGLONG now = GetTickCount64();
   for (auto it = captures.begin(); it != captures.end();) {
-    if (!flush_all && now - it->started < kCaptureWindowMs) {
+    if (!flush_all && now - it->started < static_cast<ULONGLONG>(it->command.wait_ms)) {
       ++it;
       continue;
     }
-    if (zeal->pipe && zeal->pipe->is_connected()) {
-      nlohmann::json result = {{"id", it->id}, {"cmd", it->cmd}, {"lines", it->lines}, {"ran_at", it->ran_at_ms}};
-      zeal->pipe->write(result.dump(), pipe_data_type::command_result);
-    }
+    Reply r;
+    r.id = it->command.id;
+    r.cmd = it->command.cmd;
+    r.accepted = true;
+    r.chat = std::move(it->chat);
+    send_reply(r);
     it = captures.erase(it);
   }
 }
 
 // Runs on the main (game) thread.
 void CmdPipe::main_loop() {
+  send_finished_captures(!Zeal::Game::is_in_game());
+  flush_replies();
   if (!Zeal::Game::is_in_game()) {
-    captures.clear();
+    // Requests that arrive while not in game are answered, not silently held.
+    std::deque<Command> held;
+    {
+      std::lock_guard<std::mutex> lock(queue_mutex);
+      held.swap(pending_lines);
+    }
+    for (auto &c : held) {
+      Reply r;
+      r.id = c.id;
+      r.cmd = c.cmd;
+      r.error = "not in game";
+      send_reply(r);
+    }
     return;
   }
-  send_finished_captures(false);
   if (announce_pending) {
     announce_pending = false;
-    if (running) {
-      Zeal::Game::print_chat("[harness] command pipe ON (pid %lu)", GetCurrentProcessId());
-    } else if (!gate_ok) {
-      Zeal::Game::print_chat("[harness] command pipe off: eqhost.txt points at a non-local server");
-    } else {
-      Zeal::Game::print_chat("[harness] command pipe off (CommandPipe setting is off; /cmdpipe on)");
-    }
+    recheck_at_zone_in();
   }
   if (!running) return;
   if (created_message_pending) {
     created_message_pending = false;
     Zeal::Game::print_chat("[harness] command pipe on: %s (local server only)", name.c_str());
-    Zeal::Game::print_chat("[harness] command pipe ON (pid %lu)", GetCurrentProcessId());
   }
 
   Command command;
@@ -358,16 +555,19 @@ void CmdPipe::main_loop() {
     last_execute_tick = now;
   }
   auto *self = Zeal::Game::get_self();
-  if (!self) return;
-  Zeal::Game::print_chat("[harness] %s", command.cmd.c_str());
+  if (!self) {
+    Reply r;
+    r.id = command.id;
+    r.cmd = command.cmd;
+    r.error = "not in game";
+    send_reply(r);
+    return;
+  }
+  Zeal::Game::print_chat("[cmd-pipe] %s", command.cmd.c_str());
   if (zeal->pipe && zeal->pipe->is_connected()) {  // Collect the reply chat only when someone will receive it.
     Capture capture;
-    capture.id = command.id;
-    capture.cmd = command.cmd;
+    capture.command = command;
     capture.started = GetTickCount64();
-    capture.ran_at_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                            std::chrono::system_clock::now().time_since_epoch())
-                            .count();
     captures.push_back(std::move(capture));
   }
   // Same entry the chat input uses for a typed line (page10_binds uses it too). The game's InterpretCommand is
