@@ -394,6 +394,24 @@ ___
     second (`fast`: 4 times a second) when something changed, for web pages that can read the Logs folder (no chat;
     off by default; no file while off).
 
+- `/pipemelee`
+  - **Arguments:** `on`, `off`, or none to toggle
+  - **Description:** sends one `melee` message (pipe type 11) for each of your own melee swings and each melee
+    attack on you (hits and misses, not spells, procs or damage over time). Default off. Fields:
+    `direction` (`out` or `in`), `source_id`, `target_id`, `source`, `target`, `skill_type` (the server skill id of
+    the swing), `damage`, `result` (`hit`, `miss`, `block`, `parry`, `riposte`, `dodge`, `invulnerable`), `miss`,
+    `t` (client tick in ms) and `anim` (the animation id that matched, else null). Misses are absent if "my misses"
+    is hidden in the chat filters, because the server then sends none.
+    - `hand` is `primary` or `secondary` for your own weapon swings, never worked out from the damage type.
+      `hand_src` says how: `animation` (the server's swing animation arrived within 100 ms before the damage;
+      animation 6 is the off hand), `weapon` (no animation, and only one hand can be swinging), or `unknown`
+      (no animation and both hands could be swinging; `hand` is `unknown`). Incoming messages are `unknown`.
+    - A special attack (kick, round kick, flying kick, eagle strike, tiger claw, dragon punch / tail rake,
+      backstab, bash) has `hand` `none`, `hand_src` `skill` and `special` set to its name (else `special` is null).
+    - `weapon_id`, `weapon_dmg` and `weapon_delay` are the item id, damage and delay of the weapon in the
+      swinging hand, and null for an unknown hand, a special attack, bare hands or an incoming message.
+      The damage bonus the server adds is not known to the client.
+
 - `/playerclickthru`
   - **Arguments:** `on`, `off`
   - **Description:** Disables (on) left click targeting of other players (excludes self).

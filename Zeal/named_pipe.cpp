@@ -1,5 +1,7 @@
 #include "named_pipe.h"
 
+#include <cstring>
+
 #include <Windows.h>
 #include <winioctl.h>
 #include <zone_map.h>
@@ -778,6 +780,22 @@ void NamedPipe::note_animation(const Zeal::Packets::Animation_Struct &anim) {
   }
 }
 
+// Skills that are special attacks rather than a swing of a weapon in a hand, by name; null for anything else.
+static const char *special_attack_name(int skill) {
+  using namespace Zeal::GameEnums;
+  switch (skill) {
+    case SkillKick: return "kick";
+    case SkillRoundKick: return "round_kick";
+    case SkillFlyingKick: return "flying_kick";
+    case SkillEagleStrike: return "eagle_strike";
+    case SkillTigerClaw: return "tiger_claw";
+    case SkillDragonPunch: return "dragon_punch";  // Also the Iksar tail rake.
+    case SkillBackstab: return "backstab";
+    case SkillBash: return "bash";
+    default: return nullptr;
+  }
+}
+
 static bool is_two_handed(const Zeal::GameStructures::GAMEITEMINFO *item) {
   if (!item || item->Type != 0) return false;
   return item->Common.Skill == Zeal::GameEnums::ItemTypes::ItemType2HSlash ||
@@ -809,11 +827,20 @@ void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
   }
 
   const ULONGLONG now = GetTickCount64();
-  // The hand is only known for our own swings (the animation we remember is ours).
-  const bool anim_match = outgoing && last_anim_tick && now - last_anim_tick <= 100;
+  // A special attack is labelled by its skill and has no hand. Kicks play their own animation, which is consumed here
+  // so it can't be mistaken for the next swing's.
+  const char *special = outgoing ? special_attack_name(dmg.type) : nullptr;
+  if (special && (dmg.type == Zeal::GameEnums::SkillKick || dmg.type == Zeal::GameEnums::SkillRoundKick))
+    last_anim_tick = 0;
+  // The hand is only known for our own swings (the animation we remember is ours). It is never inferred from the
+  // damage type: with no animation it falls back to the weapon setup, else stays unknown.
+  const bool anim_match = outgoing && !special && last_anim_tick && now - last_anim_tick <= 100;
   const char *hand = "unknown";
   const char *hand_src = "unknown";
-  if (anim_match) {
+  if (special) {
+    hand = "none";
+    hand_src = "skill";
+  } else if (anim_match) {
     hand = last_anim_action == 6 ? "secondary" : "primary";
     hand_src = "animation";
   } else if (outgoing) {
@@ -838,6 +865,21 @@ void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
   melee["miss"] = dmg.damage <= 0;
   melee["hand"] = hand;
   melee["hand_src"] = hand_src;
+  melee["special"] = special ? nlohmann::json(special) : nlohmann::json(nullptr);
+  // The weapon in the swinging hand (null for an unknown hand, a special attack, hand to hand or incoming).
+  const auto *weapon_char = Zeal::Game::get_char_info();
+  const Zeal::GameStructures::GAMEITEMINFO *weapon = nullptr;
+  if (weapon_char && outgoing && !strcmp(hand, "primary")) weapon = weapon_char->Inventory.Primary;
+  if (weapon_char && outgoing && !strcmp(hand, "secondary")) weapon = weapon_char->Inventory.Secondary;
+  if (weapon && weapon->Type == 0) {
+    melee["weapon_id"] = weapon->ID;
+    melee["weapon_dmg"] = weapon->Common.Damage;
+    melee["weapon_delay"] = weapon->Common.AttackDelay;
+  } else {
+    melee["weapon_id"] = nullptr;
+    melee["weapon_dmg"] = nullptr;
+    melee["weapon_delay"] = nullptr;
+  }
   melee["t"] = now;
   if (anim_match) {
     melee["anim"] = last_anim_action;
