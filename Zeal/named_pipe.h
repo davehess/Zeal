@@ -90,6 +90,7 @@ class NamedPipe {
   void note_animation(const Zeal::Packets::Animation_Struct &anim);
   void write_melee(const Zeal::Packets::Damage_Struct &dmg);
   void write_cast(const Zeal::Packets::BeginCast_Struct &cast);
+  void write_press(UINT opcode, const char *buffer, UINT len);
   void auto_consider();
   bool handle_consider(const Zeal::Packets::Consider_Struct &consider);
   void add_new_pipe_handle(const HANDLE &handle);
@@ -102,6 +103,10 @@ class NamedPipe {
   // Last animation packet for our own melee swing, used to tell main hand from off hand.
   ULONGLONG last_anim_tick = 0;
   int last_anim_action = 0;
+  // Last press of each skill, by skill id, until the special attack it started arrives (see write_melee).
+  static constexpr ULONGLONG kPressMatchMs = 1500;
+  static constexpr int kPressSkills = 100;  // Above the highest skill id (Taunt, 73).
+  ULONGLONG press_tick[kPressSkills] = {};
   ZealSetting<bool> pipe_casts = {false, "Zeal", "PipeCasts", false};  // Who began casting, default off.
   ZealSetting<bool> pipe_away = {false, "Zeal", "PipeAway", false};  // Mark out of zone raid/group members.
   ZealSetting<bool> pipe_aa = {false, "Zeal", "PipeAA", false};
