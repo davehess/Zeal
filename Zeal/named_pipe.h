@@ -11,7 +11,8 @@
 #include "json.hpp"
 #include "zeal_settings.h"
 
-enum struct pipe_data_type { log, label, gauge, player, custom, raid, group, death, item, spell, consider };
+// New types take explicit values so builds that carry different subsets of them agree on the wire.
+enum struct pipe_data_type { log, label, gauge, player, custom, raid, group, death, item, spell, consider, aa = 13 };
 
 struct pipe_data {
   pipe_data_type type;
@@ -43,7 +44,14 @@ class NamedPipe {
 
   bool is_connected() const { return pipe_handles.size() != 0; }
 
+  // The /pipeaa handler, also called by the options window. is_pipe_aa() is the saved setting.
+  bool parse_pipeaa_command(const std::vector<std::string> &args);
+  bool is_pipe_aa() const { return pipe_aa.get(); }
+
  private:
+  static constexpr ULONGLONG kAAIntervalMs = 5000;  // Minimum time between /pipeaa checks.
+
+  void write_aa();
   // How long an auto consider's reply is still expected (and kept out of chat). Generous so a lagged
   // reply stays quiet; zoning drops any that are still pending.
   static constexpr ULONGLONG kAutoConsiderTimeoutMs = 30000;
@@ -61,6 +69,10 @@ class NamedPipe {
   ZealSetting<bool> pipe_verbose = {false, "Zeal", "PipeVerbose", false};
   ZealSetting<int> pipe_spells = {0, "Zeal", "PipeSpells", false};  // 0 off, 1 detrimental only, 2 all.
   ZealSetting<bool> pipe_consider = {false, "Zeal", "PipeConsider", false};
+  ZealSetting<bool> pipe_aa = {false, "Zeal", "PipeAA", false};
+  ULONGLONG last_aa_check = 0;  // GetTickCount64() of the last /pipeaa check.
+  size_t last_aa_clients = 0;   // Pipe clients at the last check; a new one gets the ranks again.
+  std::string last_aa_data;     // Last aa message sent, so an unchanged one isn't repeated.
   int last_target_id = 0;                              // Spawn id of the target at the last auto_consider() check.
   // Spawn id -> request time of the consider auto_consider() sent and hasn't seen a reply to (one per spawn).
   std::unordered_map<int, ULONGLONG> auto_considers;

@@ -361,6 +361,11 @@ ___
   - **Description:** while a pipe is connected, considers each new NPC target (however it was targeted) so
     that a `consider` message is sent without printing the consider message to chat.
 
+- `/pipeaa`
+  - **Arguments:** `on`, `off`, or none to toggle
+  - **Description:** while a pipe is connected, sends your own trained AA ranks as an `aa` message
+    (default `off`). Also on the options window's General tab ("Pipe AA").
+
 - `/playerclickthru`
   - **Arguments:** `on`, `off`
   - **Description:** Disables (on) left click targeting of other players (excludes self).
@@ -1014,6 +1019,19 @@ Considers the player makes still print as usual (so with `/leftclickcon` also on
 
 The standing is the server's answer at that moment, so it reflects the player's current illusion,
 invisibility, faction buffs and whether the NPC is already engaged. No message is sent for players.
+
+#### AA ranks
+With `/pipeaa on`, an `aa` message (type 13) lists the player's own trained AAs, as the AA window shows
+them. It is checked at most once every 5 seconds and only sent when the list changed, or when a pipe
+client connected since the last one.
+
+```json
+[ { "id": 3, "rank": 2, "name": "<AA window label>" }, { "id": 41, "rank": 1 } ]
+```
+
+- `id` - the AA's index (1-226), `rank` - its trained rank, only AAs with a rank are listed
+- `name` - the AA window label, omitted if the client has none for it
+- Reuse timers of activated AAs are not included.
 
 ---
 ### Tick Timer
