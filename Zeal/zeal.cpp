@@ -11,6 +11,7 @@
 #include "alarm.h"
 #include "assist.h"
 #include "assist_target.h"
+#include "pet_auto.h"
 #include "autofire.h"
 #include "bandolier.h"
 #include "binds.h"
@@ -168,6 +169,7 @@ ZealService::ZealService() {
   nameplate = MakeCheckedUnique(NamePlate);         // Uses target ring blink rate, chat, chatfilter. Render before RaidBars.
   raid_bars = MakeCheckedUnique(RaidBars);          // Uses entity_manager, callbacks.
   assist_target = MakeCheckedUnique(AssistTarget);  // Uses entity_manager, callbacks. After raid_bars (LMouseUp chain).
+  pet_auto = MakeCheckedUnique(PetAuto);  // Uses callbacks, commands.
   assist = MakeCheckedUnique(
       Assist);  // Register after assist_target so that can swallow auto-assist responses if necessary.
   triggers = MakeCheckedUnique(Triggers);  // Uses chat_hook.
