@@ -302,7 +302,14 @@ void CmdPipe::accept_line(const std::string &line) {
     }
   bad.id = command.id;
   if (j.contains("query")) {
-    bad.error = "query not implemented";
+    // "state" is answered (read-only); inventory and windows are phase 2.
+    if (j["query"].is_string() && j["query"].get<std::string>() == "state") {
+      bad.cmd = "query state";
+      bad.accepted = true;
+      bad.state_query = true;
+    } else {
+      bad.error = "query not implemented";
+    }
     queue_reply(std::move(bad));
     return;
   }
@@ -482,6 +489,13 @@ void CmdPipe::send_reply(const Reply &reply) {
                            {"accepted", reply.accepted},
                            {"error", reply.accepted ? nlohmann::json(nullptr) : nlohmann::json(reply.error)},
                            {"chat", reply.chat}};
+  if (reply.state_query) {  // Main thread, so reading the game here is safe.
+    const auto *self = Zeal::Game::is_in_game() ? Zeal::Game::get_self() : nullptr;
+    result["in_game"] = self != nullptr;
+    result["name"] = self ? std::string(self->Name) : std::string();
+    result["zone_id"] = self ? static_cast<int>(self->ZoneId) : 0;
+    result["pid"] = static_cast<unsigned long>(GetCurrentProcessId());
+  }
   zeal->pipe->write(result.dump(), pipe_data_type::command_result);
 }
 

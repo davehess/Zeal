@@ -1419,8 +1419,11 @@ build, do not contain it: no pipe, no thread, no command, no setting.
 * Requests: one JSON object per line (UTF-8, ends in `\n`, at most 255 characters):
   `{"id":"<up to 32 chars>","cmd":"<text>","wait_ms":500}`. `cmd` is anything the chat box accepts: `/` commands
   (game and Zeal), `#` commands and plain text. `wait_ms` is optional (default 500, clamped to 0..5000).
+  `{"id":"...","query":"state"}` is answered `accepted:true` with `name`, `zone_id`, `in_game` and `pid` (read-only).
   `{"id":"...","query":"inventory"|"windows"}` is accepted but answered `accepted:false, error:"query not
   implemented"` (planned).
+* `command_result` is pipe type 14 in the Wolf Pack test builds (12 and 13 are the cast and AA messages); a reader
+  should not hard-code it from another build.
 * Execution: on the game thread, at most 10 a second, only while in game, through the same path as a typed chat
   line. Each executed command is shown in chat as `[cmd-pipe] <cmd>`. At most 64 requests wait; extras are rejected.
 * Replies: when a client is connected to Zeal's normal (outbound) pipe, every request gets one `command_result`

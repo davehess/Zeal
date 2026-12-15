@@ -44,6 +44,7 @@ class CmdPipe {
     bool accepted = false;
     std::string error;
     std::vector<std::string> chat;
+    bool state_query = false;  // {"query":"state"}: name, zone and in-game are filled in on the main thread.
   };
   struct Capture {
     Command command;
