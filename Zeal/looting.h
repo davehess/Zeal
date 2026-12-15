@@ -26,7 +26,7 @@ class Looting {
   ZealSetting<bool> setting_hide_looted = {false, "Zeal", "HideLooted", false};
   ZealSetting<bool> setting_compact_linkall = {true, "Zeal", "CompactLinkAll", false};
 
-  // Optional persistent /hidecorpse auto mode: 0 = off (default, no work done), 1 = all, 2 = allbutgroup, 3 = npc.
+  // Optional persistent /hidecorpse auto mode: 0 = off (default, no work done), 1 = all, 2 = allbutgroup, 3 = npc, 4 = players.
   ZealSetting<int> setting_hide_corpse_auto = {0, "Zeal", "HideCorpseAuto", false};
   bool parse_hide_corpse_auto(const std::vector<std::string> &args);  // The command and the options window both use it.
 
