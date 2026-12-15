@@ -63,7 +63,7 @@ General tab, second column, "Hide corpses": it shows the current mode; choosing 
 `/hidecorpse auto players`.
 
 **T10. Looting and rezzing still work**
-Corpses you need: `/hidecorpse showlast` (unhides the last mob corpse Zeal hid), or `/hidecorpse auto off` then
+Corpses you need: `/hidecorpse showlast` (unhides the last corpse Zeal hid, auto mode included; auto leaves it alone until you zone), or `/hidecorpse auto off` then
 `/hidecorpses none`. A cleric can still rez a groupmate (their corpse stays visible in every mode except `all`).
 
 **T11. No slowdown**
