@@ -1085,7 +1085,8 @@ void NamedPipe::snapshot_write() {
 }
 
 // Skill presses (/pipemelee). Using a skill sends the server a request, whether or not any chat message follows
-// (feign death, a hide or sneak that fails), so the outgoing request is the press. Opcodes as the client sends them.
+// (feign death, a hide or sneak that fails, a taunt), so the outgoing request is the press and the moment a reuse
+// timer starts. Opcodes as the client sends them.
 namespace {
 struct SkillPress {
   UINT opcode;
@@ -1107,6 +1108,9 @@ const SkillPress kSkillPresses[] = {
     {0x4188, Zeal::GameEnums::SkillSenseTraps, "sense_traps"},
     {0x41f3, Zeal::GameEnums::SkillDisarmTraps, "disarm_traps"},
     {0x4093, Zeal::GameEnums::SkillBindWound, "bind_wound"},
+    {0x418f, Zeal::GameEnums::SkillFishing, "fishing"},
+    {0x424b, -1, "shield"},      // Warrior /shield: not a skill. { uint16 target; }
+    {0x41e6, -1, "discipline"},  // { uint8 disc_id; ... }; disc_id 0 is a "when can I use one" query.
 };
 }  // namespace
 
@@ -1114,6 +1118,7 @@ void NamedPipe::write_press(UINT opcode, const char *buffer, UINT len) {
   int skill = -1;
   const char *name = nullptr;
   int target_id = 0;
+  int disc_id = 0;
   if (opcode == kCombatAbilityOpcode) {
     if (len < 12) return;  // { uint16 target; uint16 unknown; uint32 atk; uint32 skill; }
     target_id = *reinterpret_cast<const uint16_t *>(buffer);
@@ -1127,16 +1132,23 @@ void NamedPipe::write_press(UINT opcode, const char *buffer, UINT len) {
       name = press.name;
       break;
     }
-    if (skill < 0) return;
-    if (opcode == 0x413b && len >= 2) target_id = *reinterpret_cast<const uint16_t *>(buffer);  // Taunt's target.
+    if (!name) return;
+    if ((opcode == 0x413b || opcode == 0x424b) && len >= 2)  // Taunt's and /shield's target.
+      target_id = *reinterpret_cast<const uint16_t *>(buffer);
+    if (opcode == 0x41e6) {
+      if (len < 1) return;
+      disc_id = static_cast<unsigned char>(buffer[0]);
+      if (!disc_id) return;  // A query, not a use.
+    }
   }
   const ULONGLONG now = GetTickCount64();
   if (skill >= 0 && skill < kPressSkills) press_tick[skill] = now;
 
   nlohmann::json press = nlohmann::json::object();
   press["event"] = "press";
-  press["skill_type"] = skill;
+  press["skill_type"] = skill >= 0 ? nlohmann::json(skill) : nlohmann::json(nullptr);
   press["skill"] = name ? nlohmann::json(name) : nlohmann::json(nullptr);
+  if (disc_id) press["disc_id"] = disc_id;
   const auto *target = target_id ? Zeal::Game::get_entity_by_id(static_cast<short>(target_id)) : nullptr;
   press["target_id"] = target_id ? nlohmann::json(target_id) : nlohmann::json(nullptr);
   press["target"] = target ? nlohmann::json(std::string(Zeal::Game::trim_name(target->Name))) : nlohmann::json(nullptr);
