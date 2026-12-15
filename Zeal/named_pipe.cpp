@@ -760,7 +760,7 @@ bool NamedPipe::handle_consider(const Zeal::Packets::Consider_Struct &consider) 
   return ours;
 }
 
-// Own melee swings (/pipemelee). The damage packet carries no hand, so the server's animation packet that
+// Own melee swings and hits on us (/pipemelee). The damage packet carries no hand, so the server's animation packet that
 // precedes each swing is remembered: off hand swings always use animation 6 (dual wield) and main hand swings
 // use 1 kick, 2 piercing, 3 2H slash, 4 2H weapon, 5 1H weapon, 8 hand to hand, 11 round kick.
 // Note: with "my misses" hidden in the player's chat filters the server sends no miss packets at all
@@ -787,7 +787,12 @@ static bool is_two_handed(const Zeal::GameStructures::GAMEITEMINFO *item) {
 
 void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
   const auto *self = Zeal::Game::get_self();
-  if (!self || dmg.source != self->SpawnId) return;     // Own swings only (also excludes pets).
+  if (!self) return;
+  // Outgoing: we swing (source is us, which also excludes pets). Incoming: something hits or misses us.
+  // The server sends the same damage packet to the target, so both directions arrive as this one packet.
+  const bool outgoing = dmg.source == self->SpawnId;
+  const bool incoming = !outgoing && dmg.target == self->SpawnId;
+  if (!outgoing && !incoming) return;
   if (dmg.spellid >= 0 || dmg.type == 231) return;      // Spell, proc or DoT damage (-1 means no spell).
 
   const char *result = "hit";
@@ -804,13 +809,14 @@ void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
   }
 
   const ULONGLONG now = GetTickCount64();
-  const bool anim_match = last_anim_tick && now - last_anim_tick <= 100;
+  // The hand is only known for our own swings (the animation we remember is ours).
+  const bool anim_match = outgoing && last_anim_tick && now - last_anim_tick <= 100;
   const char *hand = "unknown";
   const char *hand_src = "unknown";
   if (anim_match) {
     hand = last_anim_action == 6 ? "secondary" : "primary";
     hand_src = "animation";
-  } else {
+  } else if (outgoing) {
     const auto *char_info = Zeal::Game::get_char_info();
     if (char_info && (!char_info->Inventory.Secondary || is_two_handed(char_info->Inventory.Primary))) {
       hand = "primary";
@@ -823,6 +829,9 @@ void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
   melee["target_id"] = dmg.target;
   const auto *target = Zeal::Game::get_entity_by_id(static_cast<short>(dmg.target));
   if (target) melee["target"] = std::string(Zeal::Game::trim_name(target->Name));
+  const auto *source = Zeal::Game::get_entity_by_id(static_cast<short>(dmg.source));
+  if (source) melee["source"] = std::string(Zeal::Game::trim_name(source->Name));
+  melee["direction"] = outgoing ? "out" : "in";
   melee["skill_type"] = dmg.type;
   melee["damage"] = dmg.damage > 0 ? dmg.damage : 0;
   melee["result"] = result;
@@ -835,7 +844,7 @@ void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
   } else {
     melee["anim"] = nullptr;
   }
-  last_anim_tick = 0;  // One animation covers one swing.
+  if (outgoing) last_anim_tick = 0;  // One animation covers one swing.
   write(melee.dump(), pipe_data_type::melee);
 }
 
@@ -1145,7 +1154,7 @@ NamedPipe::NamedPipe(ZealService *zeal) {
           const auto *action = reinterpret_cast<const Zeal::Packets::Action_Struct *>(buffer);
           if (action->type == 231) write_spell_action(*action);
         }
-        // Own melee swings: the animation packet precedes the damage packet (see write_melee).
+        // Melee swings and hits on us: the animation packet precedes the damage packet (see write_melee).
         if (pipe_melee.get() && is_active()) {
           if (opcode == Zeal::Packets::Animation && len >= sizeof(Zeal::Packets::Animation_Struct) &&
               reinterpret_cast<const Zeal::Packets::Animation_Struct *>(buffer)->unknown10 == 16256)
