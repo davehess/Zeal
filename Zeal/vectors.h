@@ -69,10 +69,7 @@ struct Vec2 {
   }
 
   inline float &operator[](int index) {
-    float f = FLT_MIN;
-    if (index == 0) return x;
-    if (index == 1) return y;
-    return f;
+    return index == 0 ? x : y;
   }
 
   const float &operator[](int index) const {
