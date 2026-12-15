@@ -627,8 +627,11 @@ void NamedPipe::write_aa() {
   last_aa_check = now;
 
   auto *char_info = Zeal::Game::get_char_info();
-  if (!Zeal::Game::is_in_game() || !char_info) return;
+  auto *self = Zeal::Game::get_self();
+  if (!Zeal::Game::is_in_game() || !char_info || !self) return;
 
+  // Name is unverified: it assumes AltAdvManager::abilities[] shares GetAbility()'s index (both cover 0-226). To
+  // confirm in game: id 94 should read "Jam Fest" and id 192 "Ayonae's Tutelage" (see item_display.cpp).
   const auto *alt_adv_mgr = Zeal::GameStructures::AltAdvManager::get_manager();
   nlohmann::json aa_array = nlohmann::json::array();
   for (int aa_id = 1; aa_id <= 226; ++aa_id) {  // GetAbility()'s valid range.
@@ -644,12 +647,14 @@ void NamedPipe::write_aa() {
   }
 
   std::string data = aa_array.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
-  if (data == last_aa_data && pipe_handles.size() <= last_aa_clients) {
+  // Messages are tagged with the character's name, so a different character resends even an identical list.
+  if (data == last_aa_data && self->Name == last_aa_character && pipe_handles.size() <= last_aa_clients) {
     last_aa_clients = pipe_handles.size();
     return;
   }
   last_aa_clients = pipe_handles.size();
   last_aa_data = data;
+  last_aa_character = self->Name;
   write(data, pipe_data_type::aa);
 }
 

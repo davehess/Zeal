@@ -1017,14 +1017,15 @@ invisibility, faction buffs and whether the NPC is already engaged. No message i
 #### AA ranks
 With `/pipeaa on`, an `aa` message (type 13) lists the player's own trained AAs, as the AA window shows
 them. It is checked at most once every 5 seconds and only sent when the list changed, or when a pipe
-client connected since the last one.
+client connected since the last one, or you log in a different character.
 
 ```json
 [ { "id": 3, "rank": 2, "name": "<AA window label>" }, { "id": 41, "rank": 1 } ]
 ```
 
 - `id` - the AA's index (1-226), `rank` - its trained rank, only AAs with a rank are listed
-- `name` - the AA window label, omitted if the client has none for it
+- `name` - the AA window label, omitted if the client has none for it. Unverified: it assumes the client's
+  label table uses the same index as `id` (check that id 94 reads "Jam Fest")
 - Reuse timers of activated AAs are not included.
 
 ---
