@@ -1,6 +1,6 @@
 # Add opt-in `/pipemelee`: melee hits and misses and skill presses on the named pipe
 
-Branch: `pr/pipe-melee` (7 commits on upstream `e0063d2`).
+Branch: `pr/pipe-melee` (8 commits on upstream `e0063d2`).
 
 ## What and why
 With `/pipemelee on`, the named pipe carries a `melee` message (type 11) for:
@@ -10,7 +10,8 @@ With `/pipemelee on`, the named pipe carries a `melee` message (type 11) for:
   they follow the player's own press of that skill, false when the server added them (Technique of Master Wu extra
   attacks, a riposte kick);
 - each skill the player uses (`event: "press"`), whether or not anything shows in chat (feign death, a hide or sneak
-  that fails).
+  that fails, a taunt), including fishing, `/shield` and disciplines. A press is the moment the skill's reuse timer
+  starts, which the log cannot show for skills that print nothing.
 
 It carries what the combat chat already prints, and what the player just did, in a form an external overlay can read
 without parsing the log. Off by default.
