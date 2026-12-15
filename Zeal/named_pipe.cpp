@@ -693,11 +693,17 @@ void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
   }
 
   const ULONGLONG now = GetTickCount64();
-  // A special attack is labelled by its skill and has no hand. Kicks play their own animation, which is consumed here
-  // so it can't be mistaken for the next swing's.
+  // A special attack is labelled by its skill and has no hand. Its own animation (a kick's, a backstab's) is consumed
+  // here so it can't be mistaken for the next swing's.
   const char *special = outgoing ? special_attack_name(dmg.type) : nullptr;
-  if (special && (dmg.type == Zeal::GameEnums::SkillKick || dmg.type == Zeal::GameEnums::SkillRoundKick))
-    last_anim_tick = 0;
+  if (special) last_anim_tick = 0;
+  // A special that follows our own press of that skill is the pressed one; any other (a Technique of Master Wu extra,
+  // a riposte kick) was triggered by the server. The pressed attack's packet arrives before any extra it triggers.
+  bool pressed = false;
+  if (special && dmg.type >= 0 && dmg.type < kPressSkills) {
+    pressed = press_tick[dmg.type] && now - press_tick[dmg.type] <= kPressMatchMs;
+    press_tick[dmg.type] = 0;
+  }
   // The hand is only known for our own swings (the animation we remember is ours). It is never inferred from the
   // damage type: with no animation it falls back to the weapon setup, else stays unknown.
   const bool anim_match = outgoing && !special && last_anim_tick && now - last_anim_tick <= 100;
@@ -718,6 +724,7 @@ void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
   }
 
   nlohmann::json melee = nlohmann::json::object();
+  melee["event"] = "damage";
   melee["source_id"] = dmg.source;
   melee["target_id"] = dmg.target;
   const auto *target = Zeal::Game::get_entity_by_id(static_cast<short>(dmg.target));
@@ -732,6 +739,7 @@ void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
   melee["hand"] = hand;
   melee["hand_src"] = hand_src;
   melee["special"] = special ? nlohmann::json(special) : nlohmann::json(nullptr);
+  melee["pressed"] = special ? nlohmann::json(pressed) : nlohmann::json(nullptr);
   // The weapon in the swinging hand (null for an unknown hand, a special attack, hand to hand or incoming).
   const auto *weapon_char = Zeal::Game::get_char_info();
   const Zeal::GameStructures::GAMEITEMINFO *weapon = nullptr;
@@ -754,6 +762,66 @@ void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
   }
   if (outgoing) last_anim_tick = 0;  // One animation covers one swing.
   write(melee.dump(), pipe_data_type::melee);
+}
+
+// Skill presses (/pipemelee). Using a skill sends the server a request, whether or not any chat message follows
+// (feign death, a hide or sneak that fails), so the outgoing request is the press. Opcodes as the client sends them.
+namespace {
+struct SkillPress {
+  UINT opcode;
+  int skill;
+  const char *name;
+};
+constexpr UINT kCombatAbilityOpcode = 0x4160;  // Kick, bash, backstab, the monk specials, throwing.
+const SkillPress kSkillPresses[] = {
+    {0x40ac, Zeal::GameEnums::SkillFeignDeath, "feign_death"},
+    {0x4186, Zeal::GameEnums::SkillHide, "hide"},
+    {0x4185, Zeal::GameEnums::SkillSneak, "sneak"},
+    {0x413b, Zeal::GameEnums::SkillTaunt, "taunt"},
+    {0x419d, Zeal::GameEnums::SkillMend, "mend"},
+    {0x40aa, Zeal::GameEnums::SkillDisarm, "disarm"},
+    {0x419c, Zeal::GameEnums::SkillIntimidation, "instill_doubt"},
+    {0x4125, Zeal::GameEnums::SkillBegging, "begging"},
+    {0x40ad, Zeal::GameEnums::SkillPickPockets, "pick_pockets"},
+    {0x4094, Zeal::GameEnums::SkillForage, "forage"},
+    {0x4188, Zeal::GameEnums::SkillSenseTraps, "sense_traps"},
+    {0x41f3, Zeal::GameEnums::SkillDisarmTraps, "disarm_traps"},
+    {0x4093, Zeal::GameEnums::SkillBindWound, "bind_wound"},
+};
+}  // namespace
+
+void NamedPipe::write_press(UINT opcode, const char *buffer, UINT len) {
+  int skill = -1;
+  const char *name = nullptr;
+  int target_id = 0;
+  if (opcode == kCombatAbilityOpcode) {
+    if (len < 12) return;  // { uint16 target; uint16 unknown; uint32 atk; uint32 skill; }
+    target_id = *reinterpret_cast<const uint16_t *>(buffer);
+    skill = static_cast<int>(*reinterpret_cast<const uint32_t *>(buffer + 8));
+    name = special_attack_name(skill);
+    if (!name && skill == Zeal::GameEnums::SkillThrowing) name = "throwing";
+  } else {
+    for (const auto &press : kSkillPresses) {
+      if (press.opcode != opcode) continue;
+      skill = press.skill;
+      name = press.name;
+      break;
+    }
+    if (skill < 0) return;
+    if (opcode == 0x413b && len >= 2) target_id = *reinterpret_cast<const uint16_t *>(buffer);  // Taunt's target.
+  }
+  const ULONGLONG now = GetTickCount64();
+  if (skill >= 0 && skill < kPressSkills) press_tick[skill] = now;
+
+  nlohmann::json press = nlohmann::json::object();
+  press["event"] = "press";
+  press["skill_type"] = skill;
+  press["skill"] = name ? nlohmann::json(name) : nlohmann::json(nullptr);
+  const auto *target = target_id ? Zeal::Game::get_entity_by_id(static_cast<short>(target_id)) : nullptr;
+  press["target_id"] = target_id ? nlohmann::json(target_id) : nlohmann::json(nullptr);
+  press["target"] = target ? nlohmann::json(std::string(Zeal::Game::trim_name(target->Name))) : nlohmann::json(nullptr);
+  press["t"] = now;
+  write(press.dump(), pipe_data_type::melee);
 }
 
 void NamedPipe::update_delay(unsigned new_delay) {
@@ -858,6 +926,13 @@ NamedPipe::NamedPipe(ZealService *zeal) {
         return false;  // continue processing
       },
       callback_type::WorldMessage);
+  // Skill presses: the requests we send the server (see write_press).
+  zeal->callbacks->AddPacket(
+      [this](UINT opcode, char *buffer, UINT len) {
+        if (pipe_melee.get() && is_connected()) write_press(opcode, buffer, len);
+        return false;  // Never blocks the request.
+      },
+      callback_type::SendMessage_);
   zeal->commands_hook->Add("/pipeconsider", {}, "toggle considering each new NPC target for the pipe, without chat",
                            [this](std::vector<std::string> &args) {
                              if (args.size() > 1) {
