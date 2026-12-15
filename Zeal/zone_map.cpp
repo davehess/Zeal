@@ -2593,7 +2593,7 @@ bool ZoneMap::parse_marker(const std::vector<std::string> &args) {
 
   int y = 0;
   int x = 0;
-  if (args[2] == "size") {
+  if (args[2] == "size" && args.size() > 3) {
     int new_size = 0;
     if (Zeal::String::tryParse(args[3], &new_size)) {
       set_marker_size(new_size, false);
