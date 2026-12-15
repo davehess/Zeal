@@ -95,7 +95,7 @@ class ZealService {
   std::unique_ptr<class Survey> survey = nullptr;
 
   std::unique_ptr<class NamedPipe> pipe = nullptr;
-#ifdef ZEAL_TEST_HARNESS
+#ifdef ZEAL_CMD_PIPE
   std::unique_ptr<class CmdPipe> cmd_pipe = nullptr;  // Test harness builds only.
 #endif
 
