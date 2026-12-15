@@ -1048,9 +1048,9 @@ once per turn-on and starts writing as soon as the folder exists (turn on `/log`
 ```json
 {
   "v": 1, "zeal": "1.5.2", "character": "Aldenmar", "at": 1764000000000, "seq": 812,
-  "player": { "zone": 202, "location": {"x": 1.0, "y": 2.0, "z": 3.0}, "heading": 128.0, "spawn_id": 77 },
+  "player": { "zone": 202, "heading": 128.0, "spawn_id": 77 },
   "raid": null,
-  "group": [ { "name": "Brackwyn", "spawn_id": 91, "loc": {"x": 4.0, "y": 5.0, "z": 3.0}, "heading": 64.0 } ],
+  "group": [ { "name": "Brackwyn", "spawn_id": 91, "heading": 64.0 } ],
   "gauges": [ { "type": 1, "text": "", "value": 1000 } ],
   "labels": [ { "type": 1, "value": "Aldenmar", "meta": {} } ],
   "events": [ { "type": 10, "at": 1763999999500, "data": { "spawn_id": 1234, "name": "a gnoll pup", "faction": 9 } } ]
