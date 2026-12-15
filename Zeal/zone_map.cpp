@@ -2374,7 +2374,7 @@ void ZoneMap::load_ini(IO_ini *ini) {
   map_background_state = max(BackgroundType::kFirst, min(BackgroundType::kLast, map_background_state));
   map_background_alpha = max(0, min(1.f, map_background_alpha));
   map_faded_zlevel_alpha = max(0, min(1.f, map_faded_zlevel_alpha));
-  map_zoom_default_index = max(0, min(kNumDefaultZoomFactors, map_zoom_default_index));
+  map_zoom_default_index = max(0, min(kNumDefaultZoomFactors - 1, map_zoom_default_index));
   map_alignment_state = max(AlignmentType::kFirst, min(AlignmentType::kLast, map_alignment_state));
   map_labels_mode = max(LabelsMode::kFirst, min(LabelsMode::kLast, map_labels_mode));
   map_show_group_mode = max(ShowGroupMode::kFirst, min(ShowGroupMode::kLast, map_show_group_mode));
@@ -2593,7 +2593,7 @@ bool ZoneMap::parse_marker(const std::vector<std::string> &args) {
 
   int y = 0;
   int x = 0;
-  if (args[2] == "size") {
+  if (args[2] == "size" && args.size() > 3) {
     int new_size = 0;
     if (Zeal::String::tryParse(args[3], &new_size)) {
       set_marker_size(new_size, false);

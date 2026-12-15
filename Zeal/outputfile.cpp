@@ -349,7 +349,7 @@ void OutputFile::export_quarmy(const std::vector<std::string> &args) {
   // Section 3: AA Purchases (only non-zero entries)
   oss << "AAIndex" << t << "Rank" << std::endl;
   if (self->ActorInfo) {
-    for (int i = 0; i <= 227; ++i) {
+    for (int i = 0; i < 0xe3; ++i) {
       BYTE rank = self->ActorInfo->AAAbilities[i];
       if (rank > 0) {
         oss << i << t << static_cast<int>(rank) << std::endl;

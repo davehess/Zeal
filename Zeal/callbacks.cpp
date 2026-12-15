@@ -139,14 +139,17 @@ static void __fastcall CDisplayCleanGameUI(void *cdisplay_this, int unused_edx) 
 
 void CallbackManager::invoke_delayed() {
   ULONGLONG current_time = GetTickCount64();
-  for (auto &[end_time, fn] : delayed_functions) {
-    if (current_time >= end_time) fn();
+  // Move the due entries out first so a callback may safely call AddDelayed.
+  std::vector<std::pair<ULONGLONG, std::function<void()>>> due;
+  std::vector<std::pair<ULONGLONG, std::function<void()>>> pending;
+  for (auto &item : delayed_functions) {
+    if (current_time >= item.first)
+      due.push_back(std::move(item));
+    else
+      pending.push_back(std::move(item));
   }
-  delayed_functions.erase(std::remove_if(delayed_functions.begin(), delayed_functions.end(),
-                                         [current_time](const std::pair<ULONGLONG, std::function<void()>> &item) {
-                                           return current_time > item.first;
-                                         }),
-                          delayed_functions.end());
+  delayed_functions = std::move(pending);
+  for (auto &[end_time, fn] : due) fn();
 }
 
 bool CallbackManager::invoke_packet(callback_type cb_type, UINT opcode, char *buffer, UINT len) {

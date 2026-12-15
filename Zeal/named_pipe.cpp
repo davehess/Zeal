@@ -1233,6 +1233,9 @@ NamedPipe::NamedPipe(ZealService *zeal) {
               // Handle error
               CloseHandle(pipe_handle);
             }
+          } else if (error == ERROR_PIPE_CONNECTED) {
+            // A client connected between CreateNamedPipe and ConnectNamedPipe.
+            add_new_pipe_handle(pipe_handle);
           } else {
             MessageBoxA(0, "Unhandled error in named pipe", "Pipe error", 0);
             // Handle error
