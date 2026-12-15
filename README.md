@@ -232,6 +232,12 @@ ___
 - `/inspect target`
   - **Description:** adds target argument to /inspect, this just inspects your current target.
 
+- `/keepsize`
+  - **Arguments:** none (shows the setting), `on`, `off`
+  - **Description:** other players' Shrink and Grow spells no longer change your own character's size on your screen.
+    Only your client ignores them: the server and everyone else still see the new size. Off by default; also a
+    checkbox in the options window (General tab, "Keep my size").
+
 - `/labels`
   - **Arguments:** `showtargetspawnid` (toggles visibility of the spawn id in the target name eqtype 28)
   - **Arguments:** `showtargetdistance` (toggles visibility of the target distance (if less than 250) in eqtype 28)

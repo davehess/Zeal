@@ -36,6 +36,7 @@
 #include "hook_wrapper.h"
 #include "io_ini.h"
 #include "item_display.h"
+#include "keep_size.h"
 #include "labels.h"
 #include "looting.h"
 #include "melody.h"
@@ -173,6 +174,7 @@ ZealService::ZealService() {
   tells = MakeCheckedUnique(TellWindows);     // Uses new UI ChatManager.
   looting_hook = MakeCheckedUnique(Looting);  // Uses new UI Loot window (and ChatManager).
   give = MakeCheckedUnique(NPCGive);          // Uses new Ui Trade & Give and also looting.
+  keep_size = MakeCheckedUnique(KeepSize);
 
   // More complex new UI classes.
   zone_map = MakeCheckedUnique(ZoneMap);            // Uses ui and ui->options (post construction).
