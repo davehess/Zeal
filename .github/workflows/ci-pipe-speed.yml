@@ -1,0 +1,40 @@
+# Compile-only check for feat/pipe-run-speed. Lives only on ci/pipe-speed, never on the feature branch.
+
+name: CI pipe-speed
+
+on:
+  push:
+    branches: [ci/pipe-speed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-pipe-speed
+  cancel-in-progress: true
+
+env:
+  SOLUTION_FILE_PATH: ./Zeal.sln
+
+jobs:
+  build:
+    name: Compile Zeal (feat/pipe-run-speed)
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Short hash for the build label
+        id: git
+        shell: bash
+        run: echo "short_hash=$(git rev-parse --short "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+
+      - name: Build the Zeal solution
+        env:
+          ZEAL_BUILD_VERSION: ci-pipe-speed-${{ steps.git.outputs.short_hash }}
+        run: |
+          msbuild /m /p:Configuration=Release /p:Platform=x86 /p:zeal_build_version=$env:ZEAL_BUILD_VERSION /p:LanguageStandard=stdcpp20 $env:SOLUTION_FILE_PATH /p:ExportHeader="" /p:ScanDependencies=""
