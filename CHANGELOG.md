@@ -2,6 +2,15 @@
 
 Summarizes notable changes to Zeal
 
+## [Unreleased]
+
+### New features
+
+* Added `/hidecorpse auto <players|allbutgroup|all|npc|off>`: opt-in persistent corpse hiding
+  - `players` hides other players' corpses (never yours or your group's) and leaves mob corpses alone
+  - Saves the mode in zeal.ini (`HideCorpseAuto`) and re-applies it after each zone-in and as things die
+  - Default is off, in which case no files are written and no extra work is done
+
 ## [1.5.2] - 2026/11/25
 
 ### New features
