@@ -951,6 +951,9 @@ this, since it identifies a live entity rather than a database row.
   hands, legs and feet slots, then the primary and secondary item types.
 - `target_loc` - the target's current position, same `{x, y, z}` shape as `location`.
   Only included while the target is within 250 units of the player; omitted otherwise
+- `target_target_id`, `target_target_name` - the spawn id and trimmed name of your target's target, as
+  the `/assistbar` shows it. Only included while `/assistbar` is on in `assist` mode and has a current
+  answer for your target; omitted otherwise (including in `defend` mode)
 
 These are omitted along with `target_id` when there is no target. `target_name`
 is provided so that a consumer never has to parse eqtype 28, whose text is
