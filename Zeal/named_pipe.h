@@ -78,7 +78,8 @@ class NamedPipe {
   // Snapshot state (only touched while pipe_file is on). The latest message of each state type, plus
   // a ring of the most recent events, all kept as parsed json so the file is a single document.
   static constexpr size_t kSnapshotMaxEvents = 40;
-  static constexpr ULONGLONG kSnapshotIntervalMs = 250;
+  // Once a second by default; /pipefile fast writes every 250 ms.
+  ZealSetting<bool> pipe_file_fast = {false, "Zeal", "PipeFileFast", false};
   static constexpr ULONGLONG kSnapshotRetryMs = 10000;
   struct SnapshotEvent {
     int type;
@@ -92,6 +93,12 @@ class NamedPipe {
   ULONGLONG snapshot_last_write = 0;
   ULONGLONG snapshot_retry_after = 0;
   std::string snapshot_path;  // Last file written; empty when none exists from this session.
+  // The file stays open for the session, created FILE_ATTRIBUTE_TEMPORARY and rewritten in place with no flush, so
+  // Windows can keep it in its cache instead of writing it to the drive (a request, not a guarantee).
+  HANDLE snapshot_handle = INVALID_HANDLE_VALUE;
+  bool snapshot_announced = false;  // The "pipe file on" chat lines, once per turn-on.
+  void snapshot_close();
+  void snapshot_announce(const std::string &path, size_t bytes);
   int last_target_id = 0;                            // Spawn id of the target at the last auto_consider() check.
   // Spawn id -> request time of the consider auto_consider() sent and hasn't seen a reply to (one per spawn).
   std::unordered_map<int, ULONGLONG> auto_considers;
