@@ -600,8 +600,12 @@ void NamedPipe::write_consider(const Zeal::Packets::Consider_Struct &consider) {
 void NamedPipe::write_cast(const Zeal::Packets::BeginCast_Struct &cast) {
   const auto *self = Zeal::Game::get_self();
   if (self && cast.caster_id == self->SpawnId) return;  // Own casts are already in the chat log.
-  const auto *ent = Zeal::Game::get_entity_by_id(static_cast<short>(cast.caster_id));
+  auto *ent = Zeal::Game::get_entity_by_id(static_cast<short>(cast.caster_id));
   if (!ent) return;  // Only spawns the client knows (and can name).
+  // Knowing a spawn is not showing it: the client keeps invisible and untargetable spawns too. Use the
+  // client's own visibility test (CDisplay::IsInvisible plus the actor's invisible flag) so an unseen
+  // caster is never named.
+  if (!Zeal::Game::is_targetable(ent)) return;
 
   nlohmann::json cast_data = nlohmann::json::object();
   cast_data["caster_id"] = cast.caster_id;
