@@ -1,5 +1,5 @@
-#pragma once
 #ifdef ZEAL_TEST_HARNESS
+#pragma once
 // Test harness only. Compiled out of every other build. See the README section
 // "Test harness command pipe (harness builds only)".
 #include <Windows.h>
