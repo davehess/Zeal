@@ -21,7 +21,9 @@ constexpr WORD kAppearanceSize = 29;         // AppearanceType::Size (server com
 // without the confirmation dialog that CInventoryWnd::DestroyHeld shows when Fast Item Destroy is off.
 constexpr int kDestroyHeldItemOrMoney = 0x004d0d88;
 // Mac Item_Struct matches GAMEITEMINFOBASE (the client copies the packet into it): the WORD ID (ItemNumber) is at
-// 0x00b4 and the item's unique serial (server inv_refnum = ItemInstance serial number) is the DWORD at 0x00d4.
+// 0x00b4 and the item's unique serial (server inv_refnum = ItemInstance serial number) is the DWORD at 0x00d4. That
+// serial offset is the one value here read from outside Zeal's documented item struct, so nothing trusts it alone:
+// cursor_is_pending_item() below also checks the item's id, its name and its type, which are documented fields.
 constexpr size_t kItemIdOffset = offsetof(Zeal::GameStructures::GAMEITEMINFOBASE, ID);
 constexpr size_t kItemSerialOffset = 0x00d4;
 constexpr size_t kMaxPending = 10;  // The server queues at most 10 summoned items behind the cursor.
@@ -147,13 +149,32 @@ bool SummonFilter::handle_packet(UINT opcode, char *buffer, UINT len) {
   const DWORD serial = item_serial(buffer);
   if (!serial || !is_filtered(item_id)) return false;
   remember_name(item_id, clean_name(buffer + kItemNameOffset, kItemNameSize));
-  pending_serials.push_back(serial);
-  while (pending_serials.size() > kMaxPending) pending_serials.pop_front();
+  // The raw name, as the client will hold it, for the exact comparison in cursor_is_pending_item().
+  const char *raw_name = buffer + kItemNameOffset;
+  pending_items.push_back({serial, static_cast<WORD>(item_id), std::string(raw_name, strnlen(raw_name, kItemNameSize))});
+  while (pending_items.size() > kMaxPending) pending_items.pop_front();
   return false;
 }
 
+// True only when the cursor holds exactly the item the server summoned and we flagged. Every one of these must hold, and
+// the caller re-asks immediately before it destroys or moves anything:
+// - the cursor holds a plain item (Type 0): never a container (Type 1, which can hold items) or a book;
+// - no money is held on the cursor;
+// - the cursor item's own serial (0x00d4), id and name equal what the summon packet carried;
+// - that id is still on the user's list (a setting changed since the summon is honored).
+bool SummonFilter::cursor_is_pending_item(const Zeal::GameStructures::GAMECHARINFO *char_info,
+                                          const PendingItem &pending) const {
+  const auto *cursor = char_info ? char_info->CursorItem : nullptr;
+  if (!cursor || cursor->Type != 0) return false;
+  if (char_info->CursorPlatinum || char_info->CursorGold || char_info->CursorSilver || char_info->CursorCopper)
+    return false;
+  if (item_serial(cursor) != pending.serial || cursor->ID != pending.item_id) return false;
+  if (strncmp(cursor->Name, pending.name.c_str(), kItemNameSize) != 0 || pending.name.empty()) return false;
+  return is_filtered(pending.item_id);
+}
+
 void SummonFilter::handle_main_loop() {
-  if (pending_serials.empty()) return;
+  if (pending_items.empty()) return;
 
   auto *char_info = Zeal::Game::get_char_info();
   if (!setting_enabled.get() || !char_info || !char_info->CursorItem) return;
@@ -161,21 +182,28 @@ void SummonFilter::handle_main_loop() {
   // Act only on an item the server summoned and we flagged, matched by its own serial. Anything else on the cursor
   // (something the player picked up, even the same kind of bread) is left alone; a flagged item still queued behind it
   // is handled once it reaches the cursor.
-  auto it = std::find(pending_serials.begin(), pending_serials.end(), item_serial(char_info->CursorItem));
-  if (it == pending_serials.end()) return;
-  pending_serials.erase(it);
+  const DWORD cursor_serial = item_serial(char_info->CursorItem);
+  auto it = std::find_if(pending_items.begin(), pending_items.end(),
+                         [cursor_serial](const PendingItem &pending) { return pending.serial == cursor_serial; });
+  if (it == pending_items.end()) return;
+  const PendingItem pending = *it;
+  pending_items.erase(it);
+  if (!cursor_is_pending_item(char_info, pending)) return;  // Matched by serial only: not that item, so touch nothing.
 
   // /protect wins: a protected item is never destroyed. It goes to the bags instead, with no warning line (the destroy
   // hook would block it anyway, but print Zeal's red "/protect blocked action" on every summon).
   auto *looting = ZealService::get_instance()->looting_hook.get();
-  const bool is_protected = looting && looting->is_item_id_protected(char_info->CursorItem->ID);
+  const bool is_protected = looting && looting->is_item_id_protected(pending.item_id);
   if (setting_destroy.get() && !is_protected) {
+    // Re-read the cursor immediately before the destroy call and abort on any mismatch.
+    if (!cursor_is_pending_item(char_info, pending)) return;
     reinterpret_cast<void(__fastcall *)(Zeal::GameStructures::GAMECHARINFO *, int)>(kDestroyHeldItemOrMoney)(char_info,
                                                                                                               0);
     return;
   }
   if (Zeal::Game::can_inventory_item(char_info->CursorItem)) {
     full_message_printed = false;
+    if (!cursor_is_pending_item(char_info, pending)) return;  // Same re-read before the move.
     Zeal::Game::GameInternal::auto_inventory(char_info, &char_info->CursorItem, 0);
   } else if (!full_message_printed) {
     full_message_printed = true;
@@ -191,7 +219,7 @@ bool SummonFilter::parse_command(const std::vector<std::string> &args) {
     print_state();
   } else if (args.size() == 2 && (is(1, "on") || is(1, "off"))) {
     setting_enabled.set(is(1, "on"));
-    pending_serials.clear();
+    pending_items.clear();
     print_state();
   } else if (args.size() == 2 && (is(1, "destroy") || is(1, "bag"))) {
     setting_destroy.set(is(1, "destroy"));
@@ -271,7 +299,7 @@ SummonFilter::SummonFilter(ZealService *zeal) {
       [this](UINT opcode, char *buffer, UINT len) { return handle_size_packet(opcode, buffer, len); },
       callback_type::WorldMessage);
   zeal->callbacks->AddGeneric([this]() { handle_main_loop(); }, callback_type::MainLoop);
-  zeal->callbacks->AddGeneric([this]() { pending_serials.clear(); }, callback_type::EnterZone);
+  zeal->callbacks->AddGeneric([this]() { pending_items.clear(); }, callback_type::EnterZone);
   zeal->commands_hook->Add("/summonfilter", {"/sf"},
                            "Destroys or bags summoned food, drink and rods as they reach your cursor "
                            "(on|off, destroy|bag, food|drink|water|rod on|off, add|remove <id>, list).",
