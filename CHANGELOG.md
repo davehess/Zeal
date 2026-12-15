@@ -25,6 +25,9 @@ Summarizes notable changes to Zeal
 * Added `/pipeaa` (and a "Pipe AA" options checkbox), off by default
   - Sends the player's own trained AA ranks over the pipe as an `aa`
     message (type 13), at most every 5 seconds and only on change
+* Added `/pipefile` (off by default): writes the named pipe's state and recent events (no chat) to
+  `Logs/zeal_live_<name>.json` up to 4 times a second so web pages can read it without a helper program.
+  Includes a "Pipe to file" checkbox on the General options tab.
 
 ## [1.5.2] - 2026/11/25
 
