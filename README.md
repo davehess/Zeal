@@ -734,7 +734,7 @@ Manual editing of the ini file is required to copy from old section to the new s
 ## Pet auto orders
 `/petauto` gives your pet an order about a second after it appears (one retry if the client has not attached it
 yet), and again after each zone-in, since the server re-attaches a pet then. Every order is explicit, never a
-toggle, and is only sent once per pet.
+toggle, and is only sent once per pet. The three settings are saved per character.
 - `notaunt`: sends "taunt off" (summoned pets are created taunting).
 - `hold`: sends "hold". The server only honours it with the Pet Discipline AA, and `/pet attack` or
   `/pet guard me` releases it as usual.
