@@ -1406,3 +1406,21 @@ P x, y, z, red, green, blue, ignored, label_string
 * Command examples:
   - `/map data_mode both` adds external zone map file data if present to internal maps
   - `/map data_mode external` uses external zone map files if present to replace internal maps
+
+## Test harness command pipe (harness builds only)
+An automated tester can run slash commands on a local test client without stealing keyboard focus. This exists
+only in the separate test harness build (compiled with `ZEAL_TEST_HARNESS`). Release builds, and every other
+build, do not contain it: no pipe, no thread, no command, no setting.
+
+* Pipe: `\\.\pipe\zeal_cmd_<pid>`. Inbound only, byte mode, default security (current Windows user only), local
+  clients only, one client at a time.
+* Input: UTF-8 text lines ending in `\n`, at most 255 characters, and only lines that start with `/`. Anything
+  else is ignored. At most 64 lines wait in the queue; extras are dropped.
+* Execution: on the game thread, at most one line per 100 ms, only while in game, through the same path as a
+  typed chat line, so Zeal commands and the game's own commands both work. Each accepted line is echoed to chat
+  as `[harness] /...`.
+* Gate: checked once at startup. `eqhost.txt` in the game folder must exist and every `Host=` entry must be a
+  literal IPv4 address in `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16`. Hostnames are never
+  accepted and nothing is looked up. If the file is missing, empty, unreadable or any host fails, the pipe is not
+  created and the first zone-in prints `[harness] command pipe off: eqhost.txt points at a non-local server`.
+  On success it prints `[harness] command pipe on: \\.\pipe\zeal_cmd_<pid> (local server only)`.
