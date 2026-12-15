@@ -1,28 +1,49 @@
-#ifdef ZEAL_TEST_HARNESS
+#ifdef ZEAL_CMD_PIPE
 // Test harness only. Compiled out of every other build. See the README section
 // "Test harness command pipe (harness builds only)".
 #include "cmd_pipe.h"
 
+#include <algorithm>
 #include <cctype>
-#include <cstdio>
+#include <chrono>
 #include <fstream>
 #include <sstream>
 
 #include "callbacks.h"
+#include "chat.h"
+#include "commands.h"
 #include "game_functions.h"
 #include "game_structures.h"
+#include "json.hpp"
+#include "named_pipe.h"
 #include "zeal.h"
+
+static std::string lower(std::string s) {
+  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return s;
+}
+
+static std::string trim(const std::string &s) {
+  size_t b = s.find_first_not_of(" \t\r\n");
+  if (b == std::string::npos) return "";
+  size_t e = s.find_last_not_of(" \t\r\n");
+  return s.substr(b, e - b + 1);
+}
+
+static bool all_digits_port(const std::string &port) {
+  if (port.empty() || port.size() > 5) return false;
+  for (char c : port)
+    if (!isdigit(static_cast<unsigned char>(c))) return false;
+  return true;
+}
 
 // Parses "a.b.c.d" or "a.b.c.d:port". Literal dotted IPv4 only, no hostnames and no lookups of any kind.
 static bool parse_ipv4_host(const std::string &value, unsigned (&octets)[4]) {
   std::string addr = value;
   size_t colon = addr.find(':');
   if (colon != std::string::npos) {
-    std::string port = addr.substr(colon + 1);
+    if (!all_digits_port(addr.substr(colon + 1))) return false;
     addr.resize(colon);
-    if (port.empty() || port.size() > 5) return false;
-    for (char c : port)
-      if (!isdigit(static_cast<unsigned char>(c))) return false;
   }
   size_t pos = 0;
   for (int i = 0; i < 4; ++i) {
@@ -42,15 +63,19 @@ static bool parse_ipv4_host(const std::string &value, unsigned (&octets)[4]) {
   return true;
 }
 
-static bool is_private_ipv4(const unsigned (&o)[4]) {
+// Loopback (127/8) or private (10/8, 172.16/12, 192.168/16) IPv4.
+static bool is_local_ipv4(const unsigned (&o)[4]) {
   return o[0] == 127 || o[0] == 10 || (o[0] == 172 && o[1] >= 16 && o[1] <= 31) || (o[0] == 192 && o[1] == 168);
 }
 
-static std::string trim(const std::string &s) {
-  size_t b = s.find_first_not_of(" \t\r\n");
-  if (b == std::string::npos) return "";
-  size_t e = s.find_last_not_of(" \t\r\n");
-  return s.substr(b, e - b + 1);
+// The literal strings "localhost" and "::1" (optionally bracketed, optionally with a port) are accepted as text.
+static bool is_loopback_literal(const std::string &value) {
+  std::string v = lower(value);
+  if (v == "::1" || v == "[::1]") return true;
+  if (v.rfind("[::1]:", 0) == 0) return all_digits_port(v.substr(6));
+  if (v == "localhost") return true;
+  if (v.rfind("localhost:", 0) == 0) return all_digits_port(v.substr(10));
+  return false;
 }
 
 bool CmdPipe::hosts_are_local(const std::string &eqhost_text) {
@@ -60,16 +85,19 @@ bool CmdPipe::hosts_are_local(const std::string &eqhost_text) {
   while (std::getline(stream, line)) {
     size_t eq = line.find('=');
     if (eq == std::string::npos) continue;
-    std::string key = trim(line.substr(0, eq));
-    if (_stricmp(key.c_str(), "Host") != 0) continue;
+    if (_stricmp(trim(line.substr(0, eq)).c_str(), "Host") != 0) continue;
     ++host_count;
+    std::string value = trim(line.substr(eq + 1));
+    std::string low = lower(value);
+    if (low.find("pq.proj") != std::string::npos || low.find("projectquarm") != std::string::npos) return false;
     unsigned octets[4];
-    if (!parse_ipv4_host(trim(line.substr(eq + 1)), octets) || !is_private_ipv4(octets)) return false;
+    if (is_loopback_literal(value)) continue;
+    if (!parse_ipv4_host(value, octets) || !is_local_ipv4(octets)) return false;
   }
   return host_count > 0;  // An empty file or one with no Host entry is refused.
 }
 
-// GATE. Checked once at startup. If this fails the pipe is never created.
+// GATE. Evaluated once at startup. If this fails the pipe is never created, whatever the setting says.
 bool CmdPipe::gate_allows_pipe() const {
   std::ifstream file(Zeal::Game::get_game_path() / "eqhost.txt", std::ios::binary);
   if (!file) return false;
@@ -79,22 +107,71 @@ bool CmdPipe::gate_allows_pipe() const {
   return hosts_are_local(buffer.str());
 }
 
-CmdPipe::CmdPipe(ZealService *zeal) {
+CmdPipe::CmdPipe(ZealService *zeal_service) : zeal(zeal_service) {
   name += std::to_string(GetCurrentProcessId());
-  enabled = gate_allows_pipe();
-  if (!enabled) {
-    startup_message = "[harness] command pipe off: eqhost.txt points at a non-local server";
-    zeal->callbacks->AddGeneric([this]() { main_loop(); });
-    return;
-  }
-  startup_message = "[harness] command pipe on: " + name + " (local server only)";
+  gate_ok = gate_allows_pipe();
   zeal->callbacks->AddGeneric([this]() { main_loop(); });
-  pipe_thread = std::thread([this]() { server_thread(); });
+  zeal->callbacks->AddGeneric([this]() { announce_pending = true; }, callback_type::EnterZone);
+  // Collect the chat lines for a command's result. Runs where chat is printed (the main thread). This is a
+  // separate listener; the existing pipe's own chat hook is untouched.
+  zeal->chat_hook->add_print_chat_callback([this](const char *data, int color_index) {
+    if (captures.empty() || !data) return;
+    std::string text(data);
+    text.erase(std::remove_if(text.begin(), text.end(), [](unsigned char c) { return !std::isprint(c); }), text.end());
+    if (text.size() > kMaxLineChars) text.resize(kMaxLineChars);
+    for (auto &c : captures)
+      if (c.lines.size() < kMaxCaptureLines) c.lines.push_back(text);
+  });
+  zeal->commands_hook->Add("/cmdpipe", {}, "harness build: /cmdpipe on|off opens or closes the command pipe",
+                           [this](std::vector<std::string> &args) {
+                             if (args.size() > 1 && (args[1] == "on" || args[1] == "off")) {
+                               set_enabled(args[1] == "on");
+                             } else {
+                               Zeal::Game::print_chat("[harness] command pipe is %s (usage: /cmdpipe on|off)",
+                                                      running ? "on" : "off");
+                             }
+                             return true;
+                           });
+  if (command_pipe.get() && gate_ok) start_pipe();
 }
 
-CmdPipe::~CmdPipe() {
+CmdPipe::~CmdPipe() { stop_pipe(); }
+
+void CmdPipe::start_pipe() {
+  if (running) return;
+  end_thread = false;
+  pipe_thread = std::thread([this]() { server_thread(); });
+  running = true;
+  created_message_pending = true;
+}
+
+void CmdPipe::stop_pipe() {
+  if (!running && !pipe_thread.joinable()) return;
   end_thread = true;
-  if (pipe_thread.joinable()) pipe_thread.join();
+  if (pipe_thread.joinable()) pipe_thread.join();  // Join, never detach.
+  running = false;
+  std::lock_guard<std::mutex> lock(queue_mutex);
+  pending_lines.clear();
+  worker_messages.clear();
+}
+
+// Main thread. Handles /cmdpipe on|off. The setting is the opt-in and the gate must also pass.
+void CmdPipe::set_enabled(bool on) {
+  command_pipe.set(on);
+  if (!on) {
+    if (running) {
+      stop_pipe();
+      Zeal::Game::print_chat("[harness] command pipe closed");
+    } else {
+      Zeal::Game::print_chat("[harness] command pipe is off");
+    }
+    return;
+  }
+  if (!gate_ok) {
+    Zeal::Game::print_chat("[harness] command pipe off: eqhost.txt points at a non-local server");
+    return;
+  }
+  start_pipe();
 }
 
 void CmdPipe::post_message(const std::string &msg) {
@@ -102,12 +179,33 @@ void CmdPipe::post_message(const std::string &msg) {
   if (worker_messages.size() < 8) worker_messages.push_back(msg);
 }
 
+// Worker thread. Accepts "/command" or {"id":"<up to 32 chars>","cmd":"/..."}.
 void CmdPipe::accept_line(const std::string &line) {
-  if (line.empty() || line[0] != '/') return;
-  for (unsigned char c : line)
+  Command command;
+  if (!line.empty() && line[0] == '/') {
+    command.cmd = line;
+  } else if (!line.empty() && line[0] == '{') {
+    try {
+      nlohmann::json j = nlohmann::json::parse(line);
+      if (!j.is_object() || !j.contains("id") || !j.contains("cmd") || !j["id"].is_string() ||
+          !j["cmd"].is_string())
+        return;
+      command.id = j["id"].get<std::string>();
+      command.cmd = j["cmd"].get<std::string>();
+    } catch (...) {
+      return;
+    }
+    if (command.id.size() > kMaxIdChars) return;
+    for (unsigned char c : command.id)
+      if (c < 0x20 || c == 0x7f) return;
+  } else {
+    return;
+  }
+  if (command.cmd.empty() || command.cmd[0] != '/' || command.cmd.size() > kMaxLineChars) return;
+  for (unsigned char c : command.cmd)
     if (c < 0x20 || c == 0x7f) return;  // No control characters inside a command.
   std::lock_guard<std::mutex> lock(queue_mutex);
-  if (pending_lines.size() < kMaxPendingLines) pending_lines.push_back(line);  // Extras are dropped.
+  if (pending_lines.size() < kMaxPendingLines) pending_lines.push_back(std::move(command));  // Extras are dropped.
 }
 
 // Reads from a connected client until it disconnects or the thread is told to stop.
@@ -205,16 +303,48 @@ void CmdPipe::server_thread() {
   }
 }
 
+// Sends one command_result message per finished capture, on the existing outbound pipe, only when a client is
+// connected to it.
+void CmdPipe::send_finished_captures(bool flush_all) {
+  ULONGLONG now = GetTickCount64();
+  for (auto it = captures.begin(); it != captures.end();) {
+    if (!flush_all && now - it->started < kCaptureWindowMs) {
+      ++it;
+      continue;
+    }
+    if (zeal->pipe && zeal->pipe->is_connected()) {
+      nlohmann::json result = {{"id", it->id}, {"cmd", it->cmd}, {"lines", it->lines}, {"ran_at", it->ran_at_ms}};
+      zeal->pipe->write(result.dump(), pipe_data_type::command_result);
+    }
+    it = captures.erase(it);
+  }
+}
+
 // Runs on the main (game) thread.
 void CmdPipe::main_loop() {
-  if (!Zeal::Game::is_in_game()) return;
-  if (!announced) {
-    announced = true;
-    Zeal::Game::print_chat("%s", startup_message.c_str());
+  if (!Zeal::Game::is_in_game()) {
+    captures.clear();
+    return;
   }
-  if (!enabled) return;
+  send_finished_captures(false);
+  if (announce_pending) {
+    announce_pending = false;
+    if (running) {
+      Zeal::Game::print_chat("[harness] command pipe ON (pid %lu)", GetCurrentProcessId());
+    } else if (!gate_ok) {
+      Zeal::Game::print_chat("[harness] command pipe off: eqhost.txt points at a non-local server");
+    } else {
+      Zeal::Game::print_chat("[harness] command pipe off (CommandPipe setting is off; /cmdpipe on)");
+    }
+  }
+  if (!running) return;
+  if (created_message_pending) {
+    created_message_pending = false;
+    Zeal::Game::print_chat("[harness] command pipe on: %s (local server only)", name.c_str());
+    Zeal::Game::print_chat("[harness] command pipe ON (pid %lu)", GetCurrentProcessId());
+  }
 
-  std::string command;
+  Command command;
   {
     std::lock_guard<std::mutex> lock(queue_mutex);
     while (!worker_messages.empty()) {
@@ -229,11 +359,21 @@ void CmdPipe::main_loop() {
   }
   auto *self = Zeal::Game::get_self();
   if (!self) return;
-  Zeal::Game::print_chat("[harness] %s", command.c_str());
+  Zeal::Game::print_chat("[harness] %s", command.cmd.c_str());
+  if (zeal->pipe && zeal->pipe->is_connected()) {  // Collect the reply chat only when someone will receive it.
+    Capture capture;
+    capture.id = command.id;
+    capture.cmd = command.cmd;
+    capture.started = GetTickCount64();
+    capture.ran_at_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::system_clock::now().time_since_epoch())
+                            .count();
+    captures.push_back(std::move(capture));
+  }
   // Same entry the chat input uses for a typed line (page10_binds uses it too). The game's InterpretCommand is
   // detoured by Zeal's commands.cpp, so Zeal commands run first and everything else reaches the game's own handler.
   reinterpret_cast<void(__fastcall *)(Zeal::GameStructures::GameClass *, int, Zeal::GameStructures::Entity *,
                                       const char *)>(Zeal::Game::GameInternal::fn_interpretcmd)(
-      Zeal::Game::get_game(), 0, self, command.c_str());
+      Zeal::Game::get_game(), 0, self, command.cmd.c_str());
 }
-#endif  // ZEAL_TEST_HARNESS
+#endif  // ZEAL_CMD_PIPE

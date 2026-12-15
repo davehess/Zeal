@@ -1,5 +1,5 @@
 # Compile and publish the TEST HARNESS build: test-all-alpha plus the command pipe (Zeal/cmd_pipe.cpp), which is
-# compiled in only when ZEAL_TEST_HARNESS is defined. The normal test-all-alpha build never defines it.
+# compiled in only when ZEAL_CMD_PIPE is defined. The normal test-all-alpha build never defines it.
 # Lives only on test-all-alpha. Every push rebuilds and replaces the zip on the rolling `test-harness-build` prerelease.
 
 name: Build test harness
@@ -39,7 +39,7 @@ jobs:
       - name: Build the Zeal solution with the harness macro
         env:
           ZEAL_BUILD_VERSION: testharness-${{ steps.git.outputs.short_hash }}
-          CL: /DZEAL_TEST_HARNESS
+          CL: /DZEAL_CMD_PIPE
         run: |
           msbuild /m /p:Configuration=Release /p:Platform=x86 /p:zeal_build_version=$env:ZEAL_BUILD_VERSION /p:LanguageStandard=stdcpp20 $env:SOLUTION_FILE_PATH /p:ExportHeader="" /p:ScanDependencies=""
 
