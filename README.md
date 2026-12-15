@@ -372,6 +372,11 @@ ___
   - **Description:** sends a `cast` message over the named pipe when another spawn begins casting
     (default `off`). It names the caster only, never the spell.
 
+- `/pipeaway`
+  - **Arguments:** `on`, `off`, or none to toggle
+  - **Description:** lists raid and group members who are out of the zone on the pipe, marked with
+    `"in_zone": false`, instead of dropping them from the `group` message (default `off`).
+
 - `/playerclickthru`
   - **Arguments:** `on`, `off`
   - **Description:** Disables (on) left click targeting of other players (excludes self).
@@ -939,6 +944,17 @@ viewer) can draw them as they look in game. All of it is what anyone looking at 
   `0xRRGGBB` in the low 24 bits
 
 `appearance` is omitted, like `spawn_id` and `loc`, for raid members who aren't in the zone.
+
+#### Out of zone members
+By default a `group` (type 6) member who is not in the zone with you is left out of the message, so a
+consumer cannot tell a member who zoned from one who left the group. With `/pipeaway on` (or the
+"Pipe out-of-zone" checkbox) every `group` and `raid` (type 5) entry carries `in_zone`:
+
+- `true` - the member is in the zone; the entry is unchanged otherwise
+- `false` - the member is elsewhere. A `group` entry is then only `{"name": "Soandso", "in_zone": false}`,
+  and a `raid` entry keeps the roster fields it already had (name, group, level, class, rank)
+
+With it off (the default) both messages are exactly as before.
 
 #### Target descriptors
 The `player` message also describes the current target, so that a consumer can

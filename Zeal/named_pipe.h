@@ -50,6 +50,9 @@ class NamedPipe {
   // The /pipecasts handler, also called by the options window. is_pipe_casts() is the saved setting.
   bool parse_pipecasts_command(const std::vector<std::string> &args);
   bool is_pipe_casts() const { return pipe_casts.get(); }
+  // The /pipeaway handler, also called by the options window. is_pipe_away() is the saved setting.
+  bool parse_pipeaway_command(const std::vector<std::string> &args);
+  bool is_pipe_away() const { return pipe_away.get(); }
 
  private:
   // How long an auto consider's reply is still expected (and kept out of chat). Generous so a lagged
@@ -77,6 +80,7 @@ class NamedPipe {
   ULONGLONG last_anim_tick = 0;
   int last_anim_action = 0;
   ZealSetting<bool> pipe_casts = {false, "Zeal", "PipeCasts", false};  // Who began casting, default off.
+  ZealSetting<bool> pipe_away = {false, "Zeal", "PipeAway", false};  // Mark out of zone raid/group members.
   int last_target_id = 0;                              // Spawn id of the target at the last auto_consider() check.
   // Spawn id -> request time of the consider auto_consider() sent and hasn't seen a reply to (one per spawn).
   std::unordered_map<int, ULONGLONG> auto_considers;
