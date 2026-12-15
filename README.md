@@ -953,7 +953,10 @@ this, since it identifies a live entity rather than a database row.
   Only included while the target is within 250 units of the player; omitted otherwise
 - `target_target_id`, `target_target_name` - the spawn id and trimmed name of your target's target, as
   the `/assistbar` shows it. Only included while `/assistbar` is on in `assist` mode and has a current
-  answer for your target; omitted otherwise (including in `defend` mode)
+  answer for your target; omitted otherwise (including in `defend` mode). Without `/assistbar refresh`
+  the answer only exists after a manual `/assist` or when combat damage or an attack animation shows
+  who the target is hitting. For an answer on each new target, also use `/assistbar refresh on 0`:
+  it sends one silent `/assist` whenever your target changes (a non-zero interval repeats it that often).
 
 These are omitted along with `target_id` when there is no target. `target_name`
 is provided so that a consumer never has to parse eqtype 28, whose text is
