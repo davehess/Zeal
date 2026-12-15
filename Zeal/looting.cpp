@@ -1,6 +1,8 @@
 #include "looting.h"
 
+#include <algorithm>
 #include <fstream>
+#include <vector>
 
 #include "callbacks.h"
 #include "commands.h"
@@ -123,15 +125,21 @@ void Looting::set_hide_looted(bool val) {
     Zeal::Game::print_chat("Corpses will no longer be hidden after looting.");
 }
 
+// Corpses the user brought back with /hidecorpse showlast; the auto mode leaves them alone until the next zone.
+static std::vector<short> auto_hide_exempt_ids;
+
 void Looting::unhide_last_hidden() {
   Zeal::GameStructures::Entity *corpse = nullptr;
   if (last_hidden_entity && last_hidden_spawnid) {
     if (Zeal::Game::get_entity_by_id(last_hidden_spawnid) == last_hidden_entity) corpse = last_hidden_entity;
   }
 
-  if (corpse && corpse->Type == Zeal::GameEnums::NPCCorpse && corpse->ActorInfo && corpse->ActorInfo->IsInvisible)
+  // Auto mode records corpses it hides here too, and in players/all modes those can be player corpses.
+  if (corpse && (corpse->Type == Zeal::GameEnums::NPCCorpse || corpse->Type == Zeal::GameEnums::PlayerCorpse) &&
+      corpse->ActorInfo && corpse->ActorInfo->IsInvisible) {
     corpse->ActorInfo->IsInvisible = 0;  // Note: Let client update the ViewActor_->Flags field.
-  else
+    if (setting_hide_corpse_auto.get() != 0) auto_hide_exempt_ids.push_back(corpse->SpawnId);
+  } else
     Zeal::Game::print_chat("No valid last hidden corpse to unhide");
   set_last_hidden_corpse(nullptr);
 }
@@ -167,7 +175,9 @@ namespace {
 // all = every corpse, yours included; npc = mobs only. Zeal hides them itself with the flags the client's own
 // /hidecorpses sets (IsInvisible, see game_structures.h), so nothing depends on the client remembering a mode.
 constexpr int kAutoOff = 0, kAutoAll = 1, kAutoAllButGroup = 2, kAutoNpc = 3, kAutoPlayers = 4;
-constexpr int kAutoZonePassesMs[] = {3000, 8000, 15000};  // Corpses keep arriving for a few seconds after zone-in.
+// Corpses keep arriving for a while after zone-in; the 30 s pass covers a slow load (a busy Plane of Knowledge).
+constexpr int kAutoZonePassesMs[] = {3000, 8000, 15000, 30000};
+constexpr int kAutoZonePasses = sizeof(kAutoZonePassesMs) / sizeof(kAutoZonePassesMs[0]);
 constexpr int kAutoDeathDelayMs = 1000;                    // Lets the client turn the dying entity into a corpse.
 
 const char *auto_mode_name(int mode) {
@@ -194,14 +204,17 @@ bool is_own_or_group_corpse(const Zeal::GameStructures::Entity *corpse) {
 // Hides one corpse if the mode covers it. Returns true when it hid it (or it was already hidden).
 bool auto_hide_corpse(Zeal::GameStructures::Entity *corpse, int mode) {
   if (!corpse || !corpse->ActorInfo || !corpse->ActorInfo->ViewActor_) return false;
-  if (corpse->Type == Zeal::GameEnums::NPCCorpse) {
-    if (mode == kAutoPlayers) return false;  // Players mode never touches mob corpses.
-    return hide_npc_corpse(corpse);
-  }
-  if (corpse->Type != Zeal::GameEnums::PlayerCorpse || mode == kAutoNpc) return false;
-  if (mode != kAutoAll && is_own_or_group_corpse(corpse)) return false;
+  const bool is_npc = corpse->Type == Zeal::GameEnums::NPCCorpse;
+  if (!is_npc && corpse->Type != Zeal::GameEnums::PlayerCorpse) return false;
+  if (is_npc ? mode == kAutoPlayers : mode == kAutoNpc) return false;  // Mode does not cover this kind of corpse.
+  if (!is_npc && mode != kAutoAll && is_own_or_group_corpse(corpse)) return false;
+  if (std::find(auto_hide_exempt_ids.begin(), auto_hide_exempt_ids.end(), corpse->SpawnId) != auto_hide_exempt_ids.end())
+    return false;  // Brought back with /hidecorpse showlast.
+  const bool newly_hidden = !corpse->ActorInfo->IsInvisible;
   corpse->ActorInfo->IsInvisible = 1;                  // The flag the client's /hidecorpses sets.
   corpse->ActorInfo->ViewActor_->Flags |= 0x40000000;  // t3dSetActorInvisible(true).
+  // Record it so /hidecorpse showlast can bring back the latest one auto mode hid.
+  if (newly_hidden) ZealService::get_instance()->looting_hook->set_last_hidden_corpse(corpse);
   return true;
 }
 
@@ -215,13 +228,20 @@ int apply_auto_hide_corpses(int mode) {
 }
 }  // namespace
 
-// Called from init_ui() (each zone-in). Does nothing unless the user enabled an auto mode. Runs a few passes because
+// Called from EnterZone and init_ui() (each zone-in, however you arrived). Does nothing unless the user enabled an auto mode. Runs a few passes because
 // corpses keep arriving after zone-in; each pass is a single walk of the entity list. Says once per session that it
 // is on, so a player who forgot the setting knows why corpses are missing.
 void Looting::schedule_auto_hide_corpses() {
+  // Spawn ids are reused across zones, so showlast exemptions end here. Cheap when off: one int compare.
+  auto_hide_exempt_ids.clear();
   if (setting_hide_corpse_auto.get() == kAutoOff) return;
-  for (int i = 0; i < 3; i++) {
-    const bool last = (i == 2);
+  // Login fires EnterZone then InitUI, a zone change fires only EnterZone: run once per zone-in, not twice.
+  static ULONGLONG last_scheduled = 0;
+  const ULONGLONG now = GetTickCount64();
+  if (last_scheduled && now - last_scheduled < 2000) return;
+  last_scheduled = now;
+  for (int i = 0; i < kAutoZonePasses; i++) {
+    const bool last = (i == kAutoZonePasses - 1);
     ZealService::get_instance()->callbacks->AddDelayed(
         [this, last]() {
           static bool announced = false;
@@ -280,6 +300,7 @@ bool Looting::parse_hide_corpse_auto(const std::vector<std::string> &args) {
       return true;
     }
     setting_hide_corpse_auto.set(mode);
+    auto_hide_exempt_ids.clear();
     if (mode != kAutoOff) {
       const int hidden = apply_auto_hide_corpses(mode);
       Zeal::Game::print_chat("/hidecorpse auto: %s (%d hidden now; kept across zones and logins)", auto_mode_name(mode),
@@ -714,6 +735,8 @@ bool Looting::parse_protect(const std::vector<std::string> &args) {
 
 Looting::Looting(ZealService *zeal) {
   zeal->callbacks->AddGeneric([this]() { init_ui(); }, callback_type::InitUI);
+  // InitUI does not fire on a zone change (only EnterZone does), so the zone passes hook EnterZone too.
+  zeal->callbacks->AddGeneric([this]() { schedule_auto_hide_corpses(); }, callback_type::EnterZone);
   zeal->callbacks->AddEntity(
       [this](Zeal::GameStructures::Entity *ent) {
         if (ent == last_hidden_entity) set_last_hidden_corpse(nullptr);
