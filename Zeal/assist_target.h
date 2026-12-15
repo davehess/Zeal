@@ -70,6 +70,10 @@ class AssistTarget {
 
   void TriggerAssistRequest() { trigger_refresh_ = true; }
 
+  // Returns the target of the current target as the bar shows it ("ToT:"), or nullptr. Always nullptr
+  // while the bar is off or in defend mode. Read only: sends nothing and changes no state.
+  const Zeal::GameStructures::Entity *GetTargetOfTarget() const;
+
   ZealSetting<bool> setting_enabled = {false, "AssistBar", "Enabled"};
   ZealSetting<int> setting_position_left = {5, "AssistBar", "Left"};
   ZealSetting<int> setting_position_top = {30, "AssistBar", "Top"};
@@ -99,6 +103,7 @@ class AssistTarget {
   void SendAssistRequest(WORD assistee_id, bool internal);
   void ProcessAssistRequests(WORD target_id);
   const Zeal::GameStructures::Entity *UpdateAndGetLatestResult();
+  const Zeal::GameStructures::Entity *FindLatestResult(WORD target_id) const;
 
   std::unique_ptr<BitmapFont> bitmap_font = nullptr;
 

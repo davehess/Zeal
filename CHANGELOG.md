@@ -2,6 +2,13 @@
 
 Summarizes notable changes to Zeal
 
+## [Unreleased]
+
+### New features
+
+* Zeal pipe: the `player` message carries `target_target_id` and `target_target_name` (the target's
+  target as `/assistbar` shows it) while the assist bar is on in assist mode
+
 ## [1.5.2] - 2026/11/25
 
 ### New features

@@ -5,6 +5,7 @@
 
 #include <thread>
 
+#include "assist_target.h"
 #include "callbacks.h"
 #include "chat.h"
 #include "commands.h"
@@ -381,6 +382,14 @@ void NamedPipe::main_loop() {
                             (target->Position.y - self->Position.y) * (target->Position.y - self->Position.y) +
                             (target->Position.z - self->Position.z) * (target->Position.z - self->Position.z);
         if (distance_sq < 250.f * 250.f) player_data["target_loc"] = toJson(target->Position);
+        // The target's own target, exactly as /assistbar shows it ("ToT:"). Omitted unless the bar is on in
+        // assist mode and has a current answer for this target.
+        const auto *assist_target = ZealService::get_instance()->assist_target.get();
+        const auto *target_target = assist_target ? assist_target->GetTargetOfTarget() : nullptr;
+        if (target_target) {
+          player_data["target_target_id"] = target_target->SpawnId;
+          player_data["target_target_name"] = Zeal::Game::trim_name(target_target->Name);
+        }
       }
       const auto *actor_info = Zeal::Game::get_self()->ActorInfo;
       if (actor_info && actor_info->PetID > 0) {

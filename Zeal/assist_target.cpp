@@ -258,6 +258,11 @@ const Zeal::GameStructures::Entity *AssistTarget::UpdateAndGetLatestResult() {
   // First handle processing the assist request/response state.
   ProcessAssistRequests(target_id);
 
+  return FindLatestResult(target_id);
+}
+
+// Returns the freshest living candidate for target_id from the observations (nullptr if none).
+const Zeal::GameStructures::Entity *AssistTarget::FindLatestResult(WORD target_id) const {
   if (!target_id) return nullptr;
 
   const DWORD now = Zeal::Game::get_game_time();
@@ -272,6 +277,14 @@ const Zeal::GameStructures::Entity *AssistTarget::UpdateAndGetLatestResult() {
     entity = nullptr;
 
   return entity;
+}
+
+const Zeal::GameStructures::Entity *AssistTarget::GetTargetOfTarget() const {
+  if (!setting_enabled.get() || setting_mode.get() != 0) return nullptr;  // Bar off, or showing HitBy.
+  auto target = Zeal::Game::get_target();
+  auto self = Zeal::Game::get_self();
+  if (!target || !self || target == self) return nullptr;
+  return FindLatestResult(target->SpawnId);
 }
 
 // Processing loop that handles sending deferred/refreh requests and drawing the on-screen results.
