@@ -1,0 +1,24 @@
+# Compile-only check for feat/char-settings-files. No release steps.
+name: Compile char-settings-files
+
+on:
+  push:
+    branches: [ci/char-settings-files]
+  workflow_dispatch:
+
+env:
+  SOLUTION_FILE_PATH: ./Zeal.sln
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build the Zeal solution
+        run: |
+          msbuild /m /p:Configuration=Release /p:Platform=x86 /p:zeal_build_version=ci-char-settings-files /p:LanguageStandard=stdcpp20 $env:SOLUTION_FILE_PATH /p:ExportHeader="" /p:ScanDependencies=""
