@@ -51,6 +51,10 @@ from the repo source, providing full transparency on the release contents.
 1. `zeal.ini`: Contains most of the zeal settings (some common, some per character)
 2. `client.ini`: Contains extended key binds
 3. `UI_<name>_pq.ini`: Configuration of Zeal client windows (map, extra item display, options)
+   - `/zeal charfile on` (opt-in) moves only the settings Zeal stores per character into `<name>_zeal.ini`
+     (in the EverQuest folder). A per character setting then reads and writes only that file, using the
+     `zeal.ini` value until the file has its own. Settings that are shared by all characters stay in `zeal.ini`
+     and are the same for every character, with or without this option.
 4. `<name>_spellsets.ini`: Per character saved spell sets
 5. `<name>_protected.ini`: Per character saved /protect item list
 6. `<name>_bandolier.ini`: Per character saved /bandolier sets

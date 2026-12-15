@@ -523,6 +523,7 @@ void ZealService::AddCommands() {
         bool enable = Zeal::String::compare_insensitive(args[2], "on");
         ZealCharSettingsFile::set_enabled(enable);
         Zeal::Game::print_chat("Character settings file (<Name>_zeal.ini) %s.", enable ? "enabled" : "disabled");
+        if (enable) Zeal::Game::print_chat("Only per character settings move; shared settings stay in zeal.ini.");
       } else {
         Zeal::Game::print_chat("Usage: /zeal charfile on|off (currently %s)",
                                ZealCharSettingsFile::is_enabled() ? "on" : "off");
