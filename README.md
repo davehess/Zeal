@@ -524,6 +524,17 @@ ___
 - `/stopsong`
   - **Description:** Fixes a client bug so /stopsong doesn't desync from server with clickies.
 
+- `/summonfilter`, `/sf`
+  - **Arguments:** none or `list` (shows the settings), `on`, `off`, `destroy`, `bag`, `food|drink|water|rod on|off`,
+    `add|remove [<item id>]` (no id uses the item on your cursor)
+  - **Description:** destroys (or puts in your bags) summoned food, drink and rods as they reach your cursor, such as
+    the ones the Orb of Satisfaction puts on every nearby player. Off by default; also checkboxes in the options
+    window (General tab).
+    What it can touch: only the item on your cursor, only when its id is on your filter, and only when it is the very
+    item the server just summoned (matched by the serial, id and name in the summon packet). Another item on your
+    cursor is left alone, a container, a book or money on the cursor is never touched, and an item protected with
+    `/protect` is put in your bags instead of destroyed. Any mismatch means it does nothing.
+
 - `/survey`
   - **Arguments:** `on`, `off`, `channel`, `new`, `response`, `results`, `share`
   - **Description:** Survey helper for polling raid groups. See /survey section below.
