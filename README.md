@@ -335,6 +335,12 @@ ___
   - **Example:** `/pandelay 200`
   - **Description:** changes the amount of delay before left click panning will start to happen
 
+- `/petauto`
+  - **Arguments:** none (shows the settings), `notaunt [on|off]`, `hold [on|off]`, `famdismiss [on|off]`
+  - **Example:** `/petauto notaunt on`
+  - **Description:** sends orders to a new pet automatically (a summoned or charmed pet, and again after
+    zoning). All off by default; no argument after a name toggles it. See [Pet auto orders](#pet-auto-orders).
+
 - `/pipe`
   - **Arguments:** `string`
   - **Example:** `/pipe set a respawn timer for 30 seconds`
@@ -724,6 +730,18 @@ Manual editing of the ini file is required to copy from old section to the new s
     works normally, otherwise the right click activates clicks and the Alt key
     must be held down for the primary right click to equip action
 - The `Click from inventory` will queue items into melody when active
+
+## Pet auto orders
+`/petauto` gives your pet an order about a second after it appears (one retry if the client has not attached it
+yet), and again after each zone-in, since the server re-attaches a pet then. Every order is explicit, never a
+toggle, and is only sent once per pet.
+- `notaunt`: sends "taunt off" (summoned pets are created taunting).
+- `hold`: sends "hold". The server only honours it with the Pet Discipline AA, and `/pet attack` or
+  `/pet guard me` releases it as usual.
+- `famdismiss`: sends "get lost" to a wizard familiar, and only while a familiar buff is up on you (so it never
+  dismisses another pet). The buff stays and the server summons the familiar again at the next zone-in, so this
+  repeats then. When it applies, `notaunt` and `hold` are skipped for that pet.
+- Turning an order on also covers the pet you already have. The settings are saved in Zeal's ini.
 
 ## Triggers
 - Supports a very simplistic visible timer countdown display based on char parsed trigger events
