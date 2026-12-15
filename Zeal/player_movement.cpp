@@ -7,6 +7,7 @@
 #include "game_addresses.h"
 #include "game_functions.h"
 #include "hook_wrapper.h"
+#include "keep_charge.h"
 #include "memory.h"
 #include "string_util.h"
 #include "zeal.h"
@@ -276,6 +277,9 @@ void PlayerMovement::callback_main() {
 
 static int __fastcall CastSpell(void *this_ptr, void *not_used, unsigned char a1, short a2,
                                 Zeal::GameStructures::GAMEITEMINFO **a3, short a4) {
+  // Keep-last-charge: an item click that would spend the last charge is refused before anything else happens (no stand).
+  const auto *keep_charge = ZealService::get_instance()->keep_charge.get();
+  if (keep_charge && keep_charge->block_cast(a1, a3)) return 0;  // 0: the value the client returns when no cast starts.
   if (ZealService::get_instance()->movement->CastAutoStand.get() && Zeal::Game::get_self() &&
       Zeal::Game::get_self()->StandingState == Zeal::GameEnums::Stance::Sitting)
     Zeal::Game::get_self()->ChangeStance(Stance::Stand);
