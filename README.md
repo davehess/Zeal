@@ -1088,7 +1088,9 @@ A web page cannot open a named pipe, but Chrome and Edge can read a folder the p
 `/pipefile on` (or the "Pipe to file" checkbox on the General tab of the options window) Zeal mirrors what the
 pipe already sends into one file, `<EverQuest folder>/Logs/zeal_live_<CharacterName>.json`, so a page needs no
 helper program. It is off by default; while off Zeal builds and writes nothing and creates no file. The `Logs`
-folder must already exist (Zeal creates nothing else). `/pipefile off` deletes the file.
+folder must already exist (Zeal creates nothing else): without it Zeal prints "Pipe file: no Logs folder yet"
+once per turn-on and starts writing as soon as the folder exists (turn on `/log` once, or create the folder).
+`/pipefile off` deletes the file.
 
 - Written once a second (`/pipefile fast`: every 250 ms), and only when something changed. A failed write is not
   retried for 10 seconds.
