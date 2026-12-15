@@ -97,6 +97,7 @@ class NamedPipe {
   // Windows can keep it in its cache instead of writing it to the drive (a request, not a guarantee).
   HANDLE snapshot_handle = INVALID_HANDLE_VALUE;
   bool snapshot_announced = false;  // The "pipe file on" chat lines, once per turn-on.
+  bool snapshot_no_logs_announced = false;  // The "no Logs folder yet" chat line, once per turn-on.
   void snapshot_close();
   void snapshot_announce(const std::string &path, size_t bytes);
   int last_target_id = 0;                            // Spawn id of the target at the last auto_consider() check.
