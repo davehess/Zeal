@@ -232,6 +232,13 @@ ___
 - `/inspect target`
   - **Description:** adds target argument to /inspect, this just inspects your current target.
 
+- `/keepcharge`
+  - **Arguments:** none or `list` (shows the settings and the listed items), `on`, `off`, `potions [on|off]`,
+    `expendable [on|off]`, `cursor [on|off]`, `add|remove [<item id | item link>]`
+  - **Example:** `/keepcharge add` (lists the item on your cursor)
+  - **Description:** refuses an item click that would spend the last of 2 or more charges, so it is never used up
+    by accident. All of it is off by default. See [Keep last charge](#keep-last-charge).
+
 - `/labels`
   - **Arguments:** `showtargetspawnid` (toggles visibility of the spawn id in the target name eqtype 28)
   - **Arguments:** `showtargetdistance` (toggles visibility of the target distance (if less than 250) in eqtype 28)
@@ -718,6 +725,20 @@ Manual editing of the ini file is required to copy from old section to the new s
     works normally, otherwise the right click activates clicks and the Alt key
     must be held down for the primary right click to equip action
 - The `Click from inventory` will queue items into melody when active
+
+## Keep last charge
+`/keepcharge` stops an item click from spending an item's last charge when it
+has 2 or more. The click does nothing and prints `Kept the last charge of <item> (<reason>).` Items with a single
+charge are never held back. Use it on the item again once you do want it gone (turn the setting off or `remove` it).
+- `potions`: multi-dose potions (`/keepcharge on|off`, or `potions [on|off]`).
+- `expendable`: any item that is used up at 0 charges, which includes every multi-dose potion
+  (`/keepcharge expendable [on|off]`).
+- A list of items you pick by number, item link, or the item on your cursor: `/keepcharge add|remove [<item id |
+  item link>]` (no argument uses the cursor item), or `/keepcharge cursor [on|off]` (no argument toggles it).
+  `/protect expendable <item id | item link | cursor>` toggles an item on the same list. Listed items are kept
+  whatever the two settings above say.
+- `/keepcharge` alone (or `list`) shows what is on and which items are listed.
+- The settings and the list are saved in Zeal's ini and persist between sessions.
 
 ## Triggers
 - Supports a very simplistic visible timer countdown display based on char parsed trigger events
