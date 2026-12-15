@@ -23,9 +23,10 @@ class PetAuto {
   PetAuto(PetAuto const &) = delete;
   PetAuto &operator=(PetAuto const &) = delete;
 
-  ZealSetting<bool> setting_no_taunt = {false, "Zeal", "AutoPetTauntOff", false};
-  ZealSetting<bool> setting_hold = {false, "Zeal", "AutoPetHold", false};
-  ZealSetting<bool> setting_fam_dismiss = {false, "Zeal", "AutoPetFamiliarDismiss", false};
+  // Per character: a necromancer and a magician on one account rarely want the same pet orders.
+  ZealSetting<bool> setting_no_taunt = {false, "Zeal", "AutoPetTauntOff", true};
+  ZealSetting<bool> setting_hold = {false, "Zeal", "AutoPetHold", true};
+  ZealSetting<bool> setting_fam_dismiss = {false, "Zeal", "AutoPetFamiliarDismiss", true};
 
  private:
   void CallbackMainLoop();
