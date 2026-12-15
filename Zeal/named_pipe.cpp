@@ -3,6 +3,10 @@
 #include <Windows.h>
 #include <zone_map.h>
 
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <thread>
 
 #include "callbacks.h"
@@ -225,12 +229,17 @@ bool IsPipeConnected(HANDLE hPipe) {
 void NamedPipe::main_loop() {
   update_pipe_handles();  // Handle thread synchronization.
   auto_consider();
+  snapshot_write();  // Returns immediately unless /pipefile is on.
 
-  if (!is_connected() || pipe_delay.get() <= 0)  // Don't waste cpu time if not connected or disabled.
+  if (!is_active() || pipe_delay.get() <= 0)  // Don't waste cpu time if not connected (or file output) or disabled.
     return;
 
+  // With only the snapshot file consuming the data, there is no point in building it faster than the file is written.
+  const ULONGLONG interval =
+      is_connected() ? static_cast<ULONGLONG>(pipe_delay.get())
+                     : (std::max)(static_cast<ULONGLONG>(pipe_delay.get()), kSnapshotIntervalMs);
   static auto last_output = GetTickCount64();
-  if (GetTickCount64() - last_output > pipe_delay.get()) {
+  if (GetTickCount64() - last_output > interval) {
     const auto *raid_info = Zeal::Game::RaidInfo;
     if (raid_info->is_in_raid()) {
       const auto entity_manager = ZealService::get_instance()->entity_manager.get();  // Short-term ptr.
@@ -267,6 +276,8 @@ void NamedPipe::main_loop() {
         raid_array.push_back(raid_data);
       }
       write(raid_array.dump(), pipe_data_type::raid);
+    } else if (pipe_file.get()) {
+      snapshot_clear(pipe_data_type::raid);  // Left the raid: don't leave the last roster in the file.
     }
 
     const auto *group_info = Zeal::Game::GroupInfo;
@@ -296,6 +307,8 @@ void NamedPipe::main_loop() {
         }
       }
       write(group_array.dump(), pipe_data_type::group);
+    } else if (pipe_file.get()) {
+      snapshot_clear(pipe_data_type::group);
     }
 
     nlohmann::json label_array = nlohmann::json::array();
@@ -481,6 +494,9 @@ bool WriteDataWithRetry(HANDLE h, const std::string &data, OVERLAPPED *pData,
 }
 
 void NamedPipe::write(std::string data, pipe_data_type data_type) {
+  // Never chat/log lines or custom (/pipe) text in the snapshot file.
+  if (pipe_file.get() && data_type != pipe_data_type::log && data_type != pipe_data_type::custom)
+    snapshot_record(data, data_type);
   pipe_data pd(data_type, data);
   write(pd.serialize().dump());
 }
@@ -572,7 +588,7 @@ void NamedPipe::update_pipe_spells(const std::string &mode) {
 // Sent when an item display window is filled (an item link was clicked, or an item was inspected
 // from an inventory, bank, loot or merchant slot).
 void NamedPipe::write_item(int item_id, const std::string &name) {
-  if (!is_connected()) return;
+  if (!is_active()) return;
   nlohmann::json item_data = {{"item_id", item_id}, {"name", name}};
   write(item_data.dump(), pipe_data_type::item);
 }
@@ -599,7 +615,7 @@ void NamedPipe::write_consider(const Zeal::Packets::Consider_Struct &consider) {
 // At most one automatic consider per spawn is in flight: re-targeting a spawn whose reply is still
 // pending (quick A, B, A switching, or the target briefly reading as none) doesn't send another.
 void NamedPipe::auto_consider() {
-  bool enabled = pipe_consider.get() && is_connected() && Zeal::Game::is_in_game();
+  bool enabled = pipe_consider.get() && is_active() && Zeal::Game::is_in_game();
   auto *target = enabled ? Zeal::Game::get_target() : nullptr;
   int target_id = target ? target->SpawnId : 0;
   if (target_id == last_target_id) return;
@@ -618,12 +634,150 @@ void NamedPipe::auto_consider() {
 // are left alone. Replies carry nothing that says who asked, so a manual consider racing an automatic
 // one may swap which of the two (identical) replies is kept out of chat, but exactly one still prints.
 bool NamedPipe::handle_consider(const Zeal::Packets::Consider_Struct &consider) {
-  if (is_connected()) write_consider(consider);
+  if (is_active()) write_consider(consider);
   auto request = auto_considers.find(consider.targetid);
   if (request == auto_considers.end()) return false;
   bool ours = GetTickCount64() - request->second <= kAutoConsiderTimeoutMs;
   auto_considers.erase(request);
   return ours;
+}
+
+// ---- /pipefile snapshot ------------------------------------------------------------------------------
+// Browsers can't open a named pipe, but they can read a folder the player picks. While /pipefile is on, the
+// messages the pipe already carries are mirrored into Logs/zeal_live_<name>.json: the latest of each state type
+// and a ring of recent events. Nothing here is built or written while the setting is off.
+
+static long long unix_ms() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+      .count();
+}
+
+// Zeal/EQ character names are letters only, but keep the file name safe whatever the memory holds.
+static std::string snapshot_file_name(const char *character) {
+  std::string name;
+  for (const char *p = character; *p && name.size() < 64; ++p)
+    name += (std::isalnum(static_cast<unsigned char>(*p)) || *p == '_') ? *p : '_';
+  return (Zeal::Game::get_game_path() / "Logs" / ("zeal_live_" + name + ".json")).string();
+}
+
+void NamedPipe::set_pipe_file(bool enable) {
+  if (enable == pipe_file.get()) return;
+  pipe_file.set(enable);
+  if (!enable) snapshot_remove_file();  // So a page can tell the feed is gone.
+  snapshot_retry_after = 0;
+}
+
+// Keeps the newest message of each state type and a bounded ring of events (log and custom never get here).
+void NamedPipe::snapshot_record(const std::string &data, pipe_data_type data_type) {
+  try {
+    nlohmann::json parsed = nlohmann::json::parse(data, nullptr, false);
+    if (parsed.is_discarded()) parsed = data;  // Not json: keep the text so the file stays one valid document.
+    switch (data_type) {
+      case pipe_data_type::player:
+      case pipe_data_type::raid:
+      case pipe_data_type::group:
+      case pipe_data_type::label:
+      case pipe_data_type::gauge:
+        snapshot_state[data_type] = std::move(parsed);
+        break;
+      default:
+        snapshot_events.push_back({static_cast<int>(data_type), unix_ms(), std::move(parsed)});
+        while (snapshot_events.size() > kSnapshotMaxEvents) snapshot_events.pop_front();
+        break;
+    }
+    snapshot_dirty = true;
+  } catch (...) {
+  }
+}
+
+void NamedPipe::snapshot_clear(pipe_data_type data_type) {
+  if (snapshot_state.erase(data_type)) snapshot_dirty = true;
+}
+
+void NamedPipe::snapshot_remove_file() {
+  try {
+    std::string path = snapshot_path;
+    if (path.empty()) {  // Nothing written yet this session: still remove a leftover from an earlier one.
+      const auto *self = Zeal::Game::is_in_game() ? Zeal::Game::get_self() : nullptr;
+      if (self) path = snapshot_file_name(self->Name);
+    }
+    if (!path.empty()) {
+      DeleteFileA(path.c_str());
+      DeleteFileA((path + ".tmp").c_str());
+    }
+  } catch (...) {
+  }
+  snapshot_path.clear();
+  snapshot_state.clear();
+  snapshot_events.clear();
+  snapshot_dirty = false;
+}
+
+void NamedPipe::snapshot_write() {
+  if (!pipe_file.get() || !snapshot_dirty) return;  // The only cost while the feature is off.
+  const ULONGLONG now = GetTickCount64();
+  if (now - snapshot_last_write < kSnapshotIntervalMs || now < snapshot_retry_after) return;
+  const auto *self = Zeal::Game::is_in_game() ? Zeal::Game::get_self() : nullptr;
+  if (!self) return;
+
+  try {
+    const std::string path = snapshot_file_name(self->Name);
+    if (!snapshot_path.empty() && path != snapshot_path) {
+      // A different character logged in: drop the old file and the old character's data.
+      DeleteFileA(snapshot_path.c_str());
+      snapshot_path.clear();
+      snapshot_events.clear();
+      snapshot_state.clear();
+      snapshot_dirty = false;  // The next loop's messages are for the new character.
+      return;
+    }
+    std::error_code ec;
+    if (!std::filesystem::is_directory(std::filesystem::path(path).parent_path(), ec) || ec) {
+      snapshot_retry_after = now + kSnapshotRetryMs;  // No Logs folder: create nothing, try again later.
+      return;
+    }
+
+    auto state_or_null = [this](pipe_data_type type) {
+      auto it = snapshot_state.find(type);
+      return it == snapshot_state.end() ? nlohmann::json(nullptr) : it->second;
+    };
+    nlohmann::json doc = nlohmann::json::object();
+    doc["v"] = 1;
+    doc["zeal"] = ZEAL_VERSION;
+    doc["character"] = std::string(self->Name);
+    doc["at"] = unix_ms();
+    doc["seq"] = ++snapshot_seq;
+    doc["player"] = state_or_null(pipe_data_type::player);
+    doc["raid"] = state_or_null(pipe_data_type::raid);
+    doc["group"] = state_or_null(pipe_data_type::group);
+    doc["gauges"] = state_or_null(pipe_data_type::gauge);
+    doc["labels"] = state_or_null(pipe_data_type::label);
+    nlohmann::json events = nlohmann::json::array();
+    for (const auto &e : snapshot_events) events.push_back({{"type", e.type}, {"at", e.at}, {"data", e.data}});
+    doc["events"] = std::move(events);
+    const std::string text = doc.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+
+    const std::string tmp = path + ".tmp";
+    bool ok = false;
+    {
+      std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+      out.write(text.data(), static_cast<std::streamsize>(text.size()));
+      out.flush();
+      ok = out.good();
+    }
+    // Replace in one step so a reader never sees a half-written file.
+    ok = ok && MoveFileExA(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+    if (ok) {
+      snapshot_path = path;
+      snapshot_dirty = false;
+      snapshot_last_write = now;
+    } else {
+      DeleteFileA(tmp.c_str());
+      snapshot_retry_after = now + kSnapshotRetryMs;
+    }
+  } catch (...) {
+    snapshot_retry_after = now + kSnapshotRetryMs;
+  }
 }
 
 void NamedPipe::update_delay(unsigned new_delay) {
@@ -678,6 +832,20 @@ NamedPipe::NamedPipe(ZealService *zeal) {
                              Zeal::Game::print_chat("pipe verbose is now %s", pipe_verbose.get() ? "on" : "off");
                              return true;
                            });
+  zeal->commands_hook->Add("/pipefile", {}, "toggle writing Logs/zeal_live_<name>.json (pipe state snapshot, no chat)",
+                           [this](std::vector<std::string> &args) {
+                             if (args.size() > 1 && args[1] == "on")
+                               set_pipe_file(true);
+                             else if (args.size() > 1 && args[1] == "off")
+                               set_pipe_file(false);
+                             else if (args.size() <= 1)
+                               set_pipe_file(!pipe_file.get());
+                             Zeal::Game::print_chat("pipe file is %s%s", pipe_file.get() ? "on" : "off",
+                                                    args.size() > 1 && args[1] != "on" && args[1] != "off"
+                                                        ? " (usage: /pipefile [on | off])"
+                                                        : "");
+                             return true;
+                           });
   zeal->commands_hook->Add("/pipespells", {}, "sets which spell actions go over the pipe: all, detrimental or off",
                            [this](std::vector<std::string> &args) {
                              update_pipe_spells(args.size() > 1 ? args[1] : "");
@@ -696,10 +864,10 @@ NamedPipe::NamedPipe(ZealService *zeal) {
   // Handled before the client processes the packet so that the entities still carry their live names.
   zeal->callbacks->AddPacket(
       [this](UINT opcode, char *buffer, UINT len) {
-        if (opcode == Zeal::Packets::DeathDamage && len >= sizeof(Zeal::Packets::Death_Struct) && is_connected())
+        if (opcode == Zeal::Packets::DeathDamage && len >= sizeof(Zeal::Packets::Death_Struct) && is_active())
           write_death(*reinterpret_cast<Zeal::Packets::Death_Struct *>(buffer));
         // Spell actions, for tying a spell landed chat message to the spawn it landed on (type 231 is a spell).
-        if (opcode == Zeal::Packets::Action && len >= sizeof(Zeal::Packets::Action_Struct) && is_connected()) {
+        if (opcode == Zeal::Packets::Action && len >= sizeof(Zeal::Packets::Action_Struct) && is_active()) {
           const auto *action = reinterpret_cast<const Zeal::Packets::Action_Struct *>(buffer);
           if (action->type == 231) write_spell_action(*action);
         }
