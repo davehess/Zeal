@@ -381,6 +381,10 @@ ___
   - **Arguments:** `on`, `off`, or none to toggle
   - **Description:** while a pipe is connected, sends your own trained AA ranks as an `aa` message
     (default `off`). Also on the options window's General tab ("Pipe AA").
+- `/pipefile`
+  - **Arguments:** `on`, `off`, or none to toggle
+  - **Description:** writes the pipe's current state and recent events to `Logs/zeal_live_<name>.json` up to
+    4 times a second, for web pages that can read the Logs folder (no chat; off by default; no file while off).
 
 - `/playerclickthru`
   - **Arguments:** `on`, `off`
@@ -1078,6 +1082,37 @@ client connected since the last one, or you log in a different character.
 - `name` - the AA window label, omitted if the client has none for it. Unverified: it assumes the client's
   label table uses the same index as `id` (check that id 94 reads "Jam Fest")
 - Reuse timers of activated AAs are not included.
+#### Snapshot file (`/pipefile`)
+A web page cannot open a named pipe, but Chrome and Edge can read a folder the player picks. With
+`/pipefile on` (or the "Pipe to file" checkbox on the General tab of the options window) Zeal mirrors what the
+pipe already sends into one file, `<EverQuest folder>/Logs/zeal_live_<CharacterName>.json`, so a page needs no
+helper program. It is off by default; while off Zeal builds and writes nothing and creates no file. The `Logs`
+folder must already exist (Zeal creates nothing else). `/pipefile off` deletes the file.
+
+- Written at most every 250 ms, and only when something changed, to `<name>.json.tmp` and then renamed over the
+  file, so a reader never sees a half-written document. A failed write is not retried for 10 seconds.
+- The file holds only pipe data: never chat or log lines, and nothing from `/pipe` (type 0 and 4 are left out).
+  The same switches apply as for the pipe (`/pipeverbose`, `/pipespells`, `/pipeconsider`, `/pipedelay`).
+- A different character logging in writes that character's file instead.
+
+```json
+{
+  "v": 1, "zeal": "1.5.2", "character": "Aldenmar", "at": 1764000000000, "seq": 812,
+  "player": { "zone": 202, "location": {"x": 1.0, "y": 2.0, "z": 3.0}, "heading": 128.0, "spawn_id": 77 },
+  "raid": null,
+  "group": [ { "name": "Brackwyn", "spawn_id": 91, "loc": {"x": 4.0, "y": 5.0, "z": 3.0}, "heading": 64.0 } ],
+  "gauges": [ { "type": 1, "text": "", "value": 1000 } ],
+  "labels": [ { "type": 1, "value": "Aldenmar", "meta": {} } ],
+  "events": [ { "type": 10, "at": 1763999999500, "data": { "spawn_id": 1234, "name": "a gnoll pup", "faction": 9 } } ]
+}
+```
+
+- `at` - Unix time in milliseconds when the file was written; `seq` counts writes since the game started
+- `player`, `raid`, `group`, `gauges`, `labels` - the latest message of that type, exactly as the pipe sends its
+  `data`, or `null` if none has been sent (`raid` and `group` go back to `null` when you leave them)
+- `events` - up to the last 40 `death` (7), `item` (8), `spell` (9), `consider` (10), `melee` (11), `cast` (12)
+  and `aa` (13) messages, oldest first,
+  each with its pipe `type` number and the Unix ms it was seen at
 
 ---
 ### Tick Timer
