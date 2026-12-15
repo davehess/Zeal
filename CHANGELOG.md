@@ -12,6 +12,10 @@ Summarizes notable changes to Zeal
   - Default is off, in which case no files are written and no extra work is done
 * Zeal pipe: the `player` message carries `target_target_id` and `target_target_name` (the target's
   target as `/assistbar` shows it) while the assist bar is on in assist mode
+* Added `/pipecasts` option (default off, also an options window checkbox)
+  - Sends a cast message (type 12) when another spawn begins casting, with the
+    caster's spawn id, name and type. Like the "begins to cast a spell" chat
+    message, it never carries the spell id, name or cast time.
 
 ## [1.5.2] - 2026/11/25
 

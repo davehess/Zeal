@@ -11,7 +11,8 @@
 #include "json.hpp"
 #include "zeal_settings.h"
 
-enum struct pipe_data_type { log, label, gauge, player, custom, raid, group, death, item, spell, consider, melee };
+// New types take explicit values so that builds carrying different optional types agree on the wire.
+enum struct pipe_data_type { log, label, gauge, player, custom, raid, group, death, item, spell, consider, melee, cast = 12 };
 
 struct pipe_data {
   pipe_data_type type;
@@ -46,6 +47,9 @@ class NamedPipe {
   // The /pipemelee handler, also called by the options window. is_pipe_melee() is the saved setting.
   bool parse_pipemelee_command(const std::vector<std::string> &args);
   bool is_pipe_melee() const { return pipe_melee.get(); }
+  // The /pipecasts handler, also called by the options window. is_pipe_casts() is the saved setting.
+  bool parse_pipecasts_command(const std::vector<std::string> &args);
+  bool is_pipe_casts() const { return pipe_casts.get(); }
 
  private:
   // How long an auto consider's reply is still expected (and kept out of chat). Generous so a lagged
@@ -59,6 +63,7 @@ class NamedPipe {
   void write_consider(const Zeal::Packets::Consider_Struct &consider);
   void note_animation(const Zeal::Packets::Animation_Struct &anim);
   void write_melee(const Zeal::Packets::Damage_Struct &dmg);
+  void write_cast(const Zeal::Packets::BeginCast_Struct &cast);
   void auto_consider();
   bool handle_consider(const Zeal::Packets::Consider_Struct &consider);
   void add_new_pipe_handle(const HANDLE &handle);
@@ -71,6 +76,7 @@ class NamedPipe {
   // Last animation packet for our own melee swing, used to tell main hand from off hand.
   ULONGLONG last_anim_tick = 0;
   int last_anim_action = 0;
+  ZealSetting<bool> pipe_casts = {false, "Zeal", "PipeCasts", false};  // Who began casting, default off.
   int last_target_id = 0;                              // Spawn id of the target at the last auto_consider() check.
   // Spawn id -> request time of the consider auto_consider() sent and hasn't seen a reply to (one per spawn).
   std::unordered_map<int, ULONGLONG> auto_considers;

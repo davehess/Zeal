@@ -437,6 +437,10 @@ void ui_options::InitGeneral() {
   ui->AddCheckboxCallback(wnd, "Zeal_PipeMelee", [](Zeal::GameUI::BasicWnd *wnd) {
     ZealService::get_instance()->pipe->parse_pipemelee_command({"/pipemelee", wnd->Checked ? "on" : "off"});
   });
+  ui->AddCheckboxCallback(wnd, "Zeal_PipeCasts", [](Zeal::GameUI::BasicWnd *wnd) {
+    if (ZealService::get_instance()->pipe)
+      ZealService::get_instance()->pipe->parse_pipecasts_command({"/pipecasts", wnd->Checked ? "on" : "off"});
+  });
   ui->AddCheckboxCallback(wnd, "Zeal_AbbreviatedChat", [](Zeal::GameUI::BasicWnd *wnd) {
     ZealService::get_instance()->chat_hook->UseAbbreviatedChat.set(wnd->Checked);
   });
@@ -1149,6 +1153,8 @@ void ui_options::UpdateOptionsGeneral() {
                  ZealService::get_instance()->ZealService::get_instance()->chat_hook->UseAbbreviatedChat.get());
   ui->SetChecked("Zeal_ClassChatColors", ZealService::get_instance()->chat_hook->UseClassChatColors.get());
   ui->SetChecked("Zeal_PipeMelee", ZealService::get_instance()->pipe->is_pipe_melee());
+  if (ZealService::get_instance()->pipe)
+    ui->SetChecked("Zeal_PipeCasts", ZealService::get_instance()->pipe->is_pipe_casts());
   ui->SetComboValue("Zeal_FPS_Combobox", fps_limit_selection);
   ui->SetComboValue("Zeal_LockToggleBag_Combobox",
                     ZealService::get_instance()->utils->setting_lock_toggle_bag_slot.get());

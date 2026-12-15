@@ -367,6 +367,11 @@ ___
   - **Description:** while a pipe is connected, considers each new NPC target (however it was targeted) so
     that a `consider` message is sent without printing the consider message to chat.
 
+- `/pipecasts`
+  - **Arguments:** `on`, `off`, or none to toggle
+  - **Description:** sends a `cast` message over the named pipe when another spawn begins casting
+    (default `off`). It names the caster only, never the spell.
+
 - `/playerclickthru`
   - **Arguments:** `on`, `off`
   - **Description:** Disables (on) left click targeting of other players (excludes self).
@@ -1017,6 +1022,21 @@ Considers the player makes still print as usual (so with `/leftclickcon` also on
 
 The standing is the server's answer at that moment, so it reflects the player's current illusion,
 invisibility, faction buffs and whether the NPC is already engaged. No message is sent for players.
+
+#### Cast starts
+With `/pipecasts on`, a `cast` message (type 12) is sent each time another spawn begins casting, the
+same event as the client's "<name> begins to cast a spell." chat message. Like that message, it says
+who is casting and nothing about the spell: no spell id, name or cast time.
+
+```json
+{ "caster_id": 1234, "caster_name": "a gnoll shaman", "caster_type": 1 }
+```
+
+- `caster_id` - the caster's spawn id, matching `target_id` and the roster `spawn_id`s
+- `caster_name`, `caster_type` - as for `target_name` and `target_type`
+- Your own casts are not sent, and nothing is sent for a caster the client does not know.
+- Nothing is sent for a caster you cannot see or target: invisible without see invisible, an
+  untargetable spawn, or one whose model is hidden. This is the same test the client uses for targeting.
 
 ---
 ### Tick Timer
