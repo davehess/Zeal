@@ -43,7 +43,7 @@ struct Vec2 {
 
   inline bool operator==(const Vec2 &v) const { return x == v.x && y == v.y; }
 
-  inline bool operator!=(const Vec2 &v) const { return x != v.x && y != v.y; }
+  inline bool operator!=(const Vec2 &v) const { return !(*this == v); }
 
   inline Vec2 &operator+=(const Vec2 &v) {
     this->x += v.x;
@@ -69,10 +69,7 @@ struct Vec2 {
   }
 
   inline float &operator[](int index) {
-    float f = FLT_MIN;
-    if (index == 0) return x;
-    if (index == 1) return y;
-    return f;
+    return index == 0 ? x : y;
   }
 
   const float &operator[](int index) const {

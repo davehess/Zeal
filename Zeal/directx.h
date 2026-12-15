@@ -21,7 +21,7 @@ class DirectX {
   ZealSetting<int> fps_limit = {0, "Zeal", "FPS", false};
 
  private:
-  IDirect3DDevice8 *device;
+  IDirect3DDevice8 *device = nullptr;
 };
 
 // Convenience class for stashing the active D3D render state before modifying
