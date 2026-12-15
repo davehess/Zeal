@@ -1,0 +1,24 @@
+# Compile-only check for an upstream pull request branch. Lives only on ci/pr-* branches.
+name: Compile check keep-last-charge
+
+on:
+  push:
+    branches: ['ci/keep-last-charge']
+
+env:
+  SOLUTION_FILE_PATH: ./Zeal.sln
+
+jobs:
+  build:
+    name: Compile
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build the Zeal solution
+        run: |
+          msbuild /m /p:Configuration=Release /p:Platform=x86 /p:LanguageStandard=stdcpp20 $env:SOLUTION_FILE_PATH /p:ExportHeader="" /p:ScanDependencies=""
