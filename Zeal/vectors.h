@@ -43,7 +43,7 @@ struct Vec2 {
 
   inline bool operator==(const Vec2 &v) const { return x == v.x && y == v.y; }
 
-  inline bool operator!=(const Vec2 &v) const { return x != v.x && y != v.y; }
+  inline bool operator!=(const Vec2 &v) const { return !(*this == v); }
 
   inline Vec2 &operator+=(const Vec2 &v) {
     this->x += v.x;
