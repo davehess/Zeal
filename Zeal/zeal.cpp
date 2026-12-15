@@ -43,6 +43,9 @@
 #include "melody.h"
 #include "music.h"
 #include "named_pipe.h"
+#ifdef ZEAL_TEST_HARNESS
+#include "cmd_pipe.h"
+#endif
 #include "nameplate.h"
 #include "netstat.h"
 #include "npc_give.h"
@@ -200,6 +203,9 @@ ZealService::ZealService() {
 
   // Connect up the pipe last since it spawns another thread (paranoia).
   pipe = MakeCheckedUnique(NamedPipe);  // Modify so it registers callbacks with labels, ticks, chat.
+#ifdef ZEAL_TEST_HARNESS
+  cmd_pipe = MakeCheckedUnique(CmdPipe);
+#endif
 }
 
 ZealService::~ZealService() { ZealService::ptr_service = nullptr; }
