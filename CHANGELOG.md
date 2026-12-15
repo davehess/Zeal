@@ -7,8 +7,10 @@ Summarizes notable changes to Zeal
 ### New features
 
 * Added `/pipefile` (off by default): writes the named pipe's state and recent events (no chat) to
-  `Logs/zeal_live_<name>.json` up to 4 times a second so web pages can read it without a helper program.
-  Includes a "Pipe to file" checkbox on the General options tab.
+  `Logs/zeal_live_<name>.json` once a second (`/pipefile fast`: 4 times a second) so web pages can read it
+  without a helper program. The file is held open and kept in memory where Windows allows; turning it on prints the
+  most it could write in an hour and warns when the EverQuest drive is a hard disk drive. Includes a "Pipe to file"
+  checkbox on the General options tab.
 
 ## [1.5.2] - 2026/11/25
 
