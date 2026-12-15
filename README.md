@@ -362,9 +362,10 @@ ___
     that a `consider` message is sent without printing the consider message to chat.
 
 - `/pipefile`
-  - **Arguments:** `on`, `off`, or none to toggle
-  - **Description:** writes the pipe's current state and recent events to `Logs/zeal_live_<name>.json` up to
-    4 times a second, for web pages that can read the Logs folder (no chat; off by default; no file while off).
+  - **Arguments:** `on`, `fast`, `off`, or none to toggle
+  - **Description:** writes the pipe's current state and recent events to `Logs/zeal_live_<name>.json` once a
+    second (`fast`: 4 times a second) when something changed, for web pages that can read the Logs folder (no chat;
+    off by default; no file while off).
 
 - `/playerclickthru`
   - **Arguments:** `on`, `off`
@@ -1027,8 +1028,17 @@ pipe already sends into one file, `<EverQuest folder>/Logs/zeal_live_<CharacterN
 helper program. It is off by default; while off Zeal builds and writes nothing and creates no file. The `Logs`
 folder must already exist (Zeal creates nothing else). `/pipefile off` deletes the file.
 
-- Written at most every 250 ms, and only when something changed, to `<name>.json.tmp` and then renamed over the
-  file, so a reader never sees a half-written document. A failed write is not retried for 10 seconds.
+- Written once a second (`/pipefile fast`: every 250 ms), and only when something changed. A failed write is not
+  retried for 10 seconds.
+- Disk wear: the file is opened once, created with the temporary attribute and rewritten in place without a
+  flush, which asks Windows to keep it in its memory cache rather than write it to the drive. That is a request,
+  not a guarantee: under memory pressure Windows still writes it out. Turning it on prints an estimate of the most
+  it could write in an hour, and a warning if the EverQuest folder is on a hard disk drive, where constant writes
+  can cause stutter.
+- Because the file is rewritten in place, a reader can occasionally catch it half-written; read it again. `seq`
+  goes up by one per write.
+- The file is deleted on `/pipefile off`, when camping to character select, on a character change and when Zeal
+  unloads.
 - The file holds only pipe data: never chat or log lines, and nothing from `/pipe` (type 0 and 4 are left out).
   The same switches apply as for the pipe (`/pipeverbose`, `/pipespells`, `/pipeconsider`, `/pipedelay`).
 - A different character logging in writes that character's file instead.

@@ -1,6 +1,7 @@
 #include "named_pipe.h"
 
 #include <Windows.h>
+#include <winioctl.h>
 #include <zone_map.h>
 
 #include <algorithm>
@@ -237,7 +238,7 @@ void NamedPipe::main_loop() {
   // With only the snapshot file consuming the data, there is no point in building it faster than the file is written.
   const ULONGLONG interval =
       is_connected() ? static_cast<ULONGLONG>(pipe_delay.get())
-                     : (std::max)(static_cast<ULONGLONG>(pipe_delay.get()), kSnapshotIntervalMs);
+                     : (std::max)(static_cast<ULONGLONG>(pipe_delay.get()), pipe_file_fast.get() ? 250ULL : 1000ULL);
   static auto last_output = GetTickCount64();
   if (GetTickCount64() - last_output > interval) {
     const auto *raid_info = Zeal::Game::RaidInfo;
@@ -665,6 +666,41 @@ void NamedPipe::set_pipe_file(bool enable) {
   pipe_file.set(enable);
   if (!enable) snapshot_remove_file();  // So a page can tell the feed is gone.
   snapshot_retry_after = 0;
+  snapshot_announced = false;
+}
+
+void NamedPipe::snapshot_close() {
+  if (snapshot_handle != INVALID_HANDLE_VALUE) CloseHandle(snapshot_handle);
+  snapshot_handle = INVALID_HANDLE_VALUE;
+}
+
+// Once per turn-on: what it costs, and a warning when the EverQuest drive is a spinning disk (constant writes there
+// cause stutter). The drive check needs no admin rights: the volume is opened with no access, only to ask about it.
+void NamedPipe::snapshot_announce(const std::string &path, size_t bytes) {
+  snapshot_announced = true;
+  const double per_hour = 3600000.0 / (pipe_file_fast.get() ? 250.0 : 1000.0);
+  const double mb = bytes * per_hour / 1000000.0;
+  Zeal::Game::print_chat("Pipe file on: Logs/%s, about %.0f MB an hour at most, kept in memory where Windows allows.",
+                         std::filesystem::path(path).filename().string().c_str(), mb < 1.0 ? 1.0 : mb);
+  char full[MAX_PATH] = {};
+  bool known = false, spinning = false;
+  if (GetFullPathNameA(path.c_str(), MAX_PATH, full, nullptr) && full[1] == ':') {
+    const std::string volume = std::string("\\\\.\\") + full[0] + ":";
+    HANDLE vol = CreateFileA(volume.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (vol != INVALID_HANDLE_VALUE) {
+      STORAGE_PROPERTY_QUERY query = {StorageDeviceSeekPenaltyProperty, PropertyStandardQuery};
+      DEVICE_SEEK_PENALTY_DESCRIPTOR seek = {};
+      DWORD got = 0;
+      known = DeviceIoControl(vol, IOCTL_STORAGE_QUERY_PROPERTY, &query, sizeof(query), &seek, sizeof(seek), &got,
+                              nullptr) && got >= sizeof(seek);
+      spinning = known && seek.IncursSeekPenalty;
+      CloseHandle(vol);
+    }
+  }
+  if (spinning)
+    Zeal::Game::print_chat("This is a hard disk drive: constant writes can cause stutter. Mimic's local bridge needs no file.");
+  else if (!known)
+    Zeal::Game::print_chat("Drive type unknown: on a hard disk drive constant writes can cause stutter.");
 }
 
 // Keeps the newest message of each state type and a bounded ring of events (log and custom never get here).
@@ -701,6 +737,7 @@ void NamedPipe::snapshot_remove_file() {
       const auto *self = Zeal::Game::is_in_game() ? Zeal::Game::get_self() : nullptr;
       if (self) path = snapshot_file_name(self->Name);
     }
+    snapshot_close();
     if (!path.empty()) {
       DeleteFileA(path.c_str());
       DeleteFileA((path + ".tmp").c_str());
@@ -716,7 +753,8 @@ void NamedPipe::snapshot_remove_file() {
 void NamedPipe::snapshot_write() {
   if (!pipe_file.get() || !snapshot_dirty) return;  // The only cost while the feature is off.
   const ULONGLONG now = GetTickCount64();
-  if (now - snapshot_last_write < kSnapshotIntervalMs || now < snapshot_retry_after) return;
+  const ULONGLONG interval = pipe_file_fast.get() ? 250 : 1000;
+  if (now - snapshot_last_write < interval || now < snapshot_retry_after) return;
   const auto *self = Zeal::Game::is_in_game() ? Zeal::Game::get_self() : nullptr;
   if (!self) return;
 
@@ -724,6 +762,7 @@ void NamedPipe::snapshot_write() {
     const std::string path = snapshot_file_name(self->Name);
     if (!snapshot_path.empty() && path != snapshot_path) {
       // A different character logged in: drop the old file and the old character's data.
+      snapshot_close();
       DeleteFileA(snapshot_path.c_str());
       snapshot_path.clear();
       snapshot_events.clear();
@@ -757,22 +796,23 @@ void NamedPipe::snapshot_write() {
     doc["events"] = std::move(events);
     const std::string text = doc.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 
-    const std::string tmp = path + ".tmp";
-    bool ok = false;
-    {
-      std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-      out.write(text.data(), static_cast<std::streamsize>(text.size()));
-      out.flush();
-      ok = out.good();
-    }
-    // Replace in one step so a reader never sees a half-written file.
-    ok = ok && MoveFileExA(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+    // Open once and overwrite in place. No flush: the temporary attribute asks Windows to keep the data in memory.
+    // A reader can catch a half-written file; it just reads again (the page keys on "seq").
+    if (snapshot_handle == INVALID_HANDLE_VALUE)
+      snapshot_handle = CreateFileA(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                    nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
+    DWORD written = 0;
+    const bool ok = snapshot_handle != INVALID_HANDLE_VALUE &&
+                    SetFilePointer(snapshot_handle, 0, nullptr, FILE_BEGIN) != INVALID_SET_FILE_POINTER &&
+                    WriteFile(snapshot_handle, text.data(), static_cast<DWORD>(text.size()), &written, nullptr) &&
+                    written == text.size() && SetEndOfFile(snapshot_handle);
     if (ok) {
       snapshot_path = path;
       snapshot_dirty = false;
       snapshot_last_write = now;
+      if (!snapshot_announced) snapshot_announce(path, text.size());
     } else {
-      DeleteFileA(tmp.c_str());
+      snapshot_close();
       snapshot_retry_after = now + kSnapshotRetryMs;
     }
   } catch (...) {
@@ -803,6 +843,10 @@ NamedPipe::NamedPipe(ZealService *zeal) {
   zeal->chat_hook->add_print_chat_callback([this](const char *data, int color_index) { chat_msg(data, color_index); });
   zeal->callbacks->AddGeneric([this]() { main_loop(); });
   zeal->callbacks->AddGeneric([this]() { auto_considers.clear(); }, callback_type::EnterZone);
+  // Camping to character select: remove the file so a page can tell the feed is gone (it comes back in game).
+  zeal->callbacks->AddGeneric([this]() {
+    if (pipe_file.get()) snapshot_remove_file();
+  }, callback_type::CharacterSelect);
   zeal->item_displays->add_set_item_callback([this](const Zeal::GameStructures::GAMEITEMINFO *item) {
     write_item(item->ID, std::string(item->Name, strnlen(item->Name, sizeof(item->Name))));
   });
@@ -834,15 +878,18 @@ NamedPipe::NamedPipe(ZealService *zeal) {
                            });
   zeal->commands_hook->Add("/pipefile", {}, "toggle writing Logs/zeal_live_<name>.json (pipe state snapshot, no chat)",
                            [this](std::vector<std::string> &args) {
-                             if (args.size() > 1 && args[1] == "on")
+                             const std::string arg = args.size() > 1 ? args[1] : "";
+                             if (arg == "on" || arg == "fast") {
+                               pipe_file_fast.set(arg == "fast");  // "on" goes back to once a second.
                                set_pipe_file(true);
-                             else if (args.size() > 1 && args[1] == "off")
+                             } else if (arg == "off")
                                set_pipe_file(false);
-                             else if (args.size() <= 1)
+                             else if (arg.empty())
                                set_pipe_file(!pipe_file.get());
-                             Zeal::Game::print_chat("pipe file is %s%s", pipe_file.get() ? "on" : "off",
-                                                    args.size() > 1 && args[1] != "on" && args[1] != "off"
-                                                        ? " (usage: /pipefile [on | off])"
+                             Zeal::Game::print_chat("pipe file is %s%s",
+                                                    pipe_file.get() ? (pipe_file_fast.get() ? "on, 4 a second" : "on, once a second") : "off",
+                                                    !arg.empty() && arg != "on" && arg != "off" && arg != "fast"
+                                                        ? " (usage: /pipefile [on | fast | off])"
                                                         : "");
                              return true;
                            });
@@ -951,6 +998,8 @@ NamedPipe::NamedPipe(ZealService *zeal) {
 }
 
 NamedPipe::~NamedPipe() {
+  snapshot_close();  // Unloading: remove this session's file without asking the game anything.
+  if (!snapshot_path.empty()) DeleteFileA(snapshot_path.c_str());
   end_thread = true;
   if (pipe_thread.joinable()) pipe_thread.join();
 
