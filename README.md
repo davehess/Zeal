@@ -396,7 +396,8 @@ ___
 - `/pipemelee`
   - **Arguments:** `on`, `off`, or none to toggle
   - **Description:** sends one `melee` message (pipe type 11) for each of your own melee swings and each melee
-    attack on you (hits and misses, not spells, procs or damage over time). Default off. Fields:
+    attack on you (hits and misses, not spells, procs or damage over time), and one for each skill you use.
+    Default off. `event` is `damage` for a swing or attack, `press` for a skill use. Damage fields:
     `direction` (`out` or `in`), `source_id`, `target_id`, `source`, `target`, `skill_type` (the server skill id of
     the swing), `damage`, `result` (`hit`, `miss`, `block`, `parry`, `riposte`, `dodge`, `invulnerable`), `miss`,
     `t` (client tick in ms) and `anim` (the animation id that matched, else null). Misses are absent if "my misses"
@@ -407,9 +408,18 @@ ___
       (no animation and both hands could be swinging; `hand` is `unknown`). Incoming messages are `unknown`.
     - A special attack (kick, round kick, flying kick, eagle strike, tiger claw, dragon punch / tail rake,
       backstab, bash) has `hand` `none`, `hand_src` `skill` and `special` set to its name (else `special` is null).
+      `pressed` is true when it follows your own press of that skill and false when the server added it
+      (a Technique of Master Wu extra attack, a riposte kick); null when `special` is null.
     - `weapon_id`, `weapon_dmg` and `weapon_delay` are the item id, damage and delay of the weapon in the
       swinging hand, and null for an unknown hand, a special attack, bare hands or an incoming message.
       The damage bonus the server adds is not known to the client.
+    - A `press` message is sent when you use a skill, whether or not anything shows in chat (a feign death, a
+      hide or sneak that fails): `skill` (`kick`, `round_kick`, `flying_kick`, `eagle_strike`, `tiger_claw`,
+      `dragon_punch`, `backstab`, `bash`, `throwing`, `feign_death`,
+      `hide`, `sneak`, `taunt`, `mend`, `disarm`, `instill_doubt`, `begging`, `pick_pockets`, `forage`,
+      `sense_traps`, `disarm_traps`, `bind_wound`; null for another skill), `skill_type`, `target_id` and `target`
+      (null when the skill takes no target) and `t`. It is the request the client sent, so it is sent even when the
+      server then refuses it (a skill not ready yet).
 
 - `/playerclickthru`
   - **Arguments:** `on`, `off`
