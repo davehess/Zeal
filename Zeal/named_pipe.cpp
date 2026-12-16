@@ -658,7 +658,22 @@ static const char *special_attack_name(int skill) {
     case SkillDragonPunch: return "dragon_punch";  // Also the Iksar tail rake.
     case SkillBackstab: return "backstab";
     case SkillBash: return "bash";
+    case SkillIntimidation: return "instill_doubt";  // Only ever named from its press: its damage is type 30.
     default: return nullptr;
+  }
+}
+
+// The damage type the server sends back for a special attack's skill. EQMacEmu's SkillDamageTypes
+// (common/eq_constants.h) folds several skills together: flying kick, round kick and kick all arrive as type 30
+// (SkillKick), and tiger claw and eagle strike both as type 23 (SkillEagleStrike). Every other special keeps its id.
+static int special_damage_type(int skill) {
+  using namespace Zeal::GameEnums;
+  switch (skill) {
+    case SkillFlyingKick:
+    case SkillRoundKick:
+    case SkillIntimidation: return SkillKick;   // Instill Doubt's damage also arrives as type 30
+    case SkillTigerClaw: return SkillEagleStrike;
+    default: return skill;
   }
 }
 
@@ -699,9 +714,12 @@ void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
   if (special) last_anim_tick = 0;
   // A special that follows our own press of that skill is the pressed one; any other (a Technique of Master Wu extra,
   // a riposte kick) was triggered by the server. The pressed attack's packet arrives before any extra it triggers.
+  // Presses are kept by the damage type the server sends back (special_damage_type), so a flying kick (type 30) or a
+  // tiger claw (type 23) matches, and a pressed special is named by the skill pressed, not by its shared damage type.
   bool pressed = false;
   if (special && dmg.type >= 0 && dmg.type < kPressSkills) {
     pressed = press_tick[dmg.type] && now - press_tick[dmg.type] <= kPressMatchMs;
+    if (pressed && special_attack_name(press_skill[dmg.type])) special = special_attack_name(press_skill[dmg.type]);
     press_tick[dmg.type] = 0;
   }
   // The hand is only known for our own swings (the animation we remember is ours). It is never inferred from the
@@ -822,7 +840,11 @@ void NamedPipe::write_press(UINT opcode, const char *buffer, UINT len) {
     }
   }
   const ULONGLONG now = GetTickCount64();
-  if (skill >= 0 && skill < kPressSkills) press_tick[skill] = now;
+  if (skill >= 0 && skill < kPressSkills) {
+    const int type = special_damage_type(skill);   // where the matching damage packet will look (see write_melee)
+    press_tick[type] = now;
+    press_skill[type] = skill;
+  }
 
   nlohmann::json press = nlohmann::json::object();
   press["event"] = "press";
