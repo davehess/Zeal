@@ -1,4 +1,8 @@
-# Persistent /hidecorpse: test sheet (round 2)
+# Persistent /hidecorpse: test sheet (round 3)
+
+**What changed since round 2:** `players` now leaves your raid's corpses visible too (round 2 showed them mid-session but
+hid them after a camp; they now stay visible both ways). Typing `/hidecorpse auto <mode>` updates an open options window
+straight away. Zone-in checks now run at 3, 8, 15 and 30 seconds. Rounds 1 and 2 notes follow.
 
 This test build is official Zeal v1.5.2 plus one change: `/hidecorpse auto`. It is off until you turn it on.
 Please run the cases below on Project Quarm and report each one as **pass**, **fail** (what you saw), or **skipped**.
@@ -16,7 +20,8 @@ silently ignored.
 Going back: restore the backup (or install official Zeal again).
 
 ## Commands (type the mode word exactly)
-- `/hidecorpse auto players`: hide other players' corpses. Yours, your group's and all mob corpses stay visible.
+- `/hidecorpse auto players`: hide other players' corpses. Yours, your group's, your raid's and all mob corpses stay
+  visible.
 - `/hidecorpse auto allbutgroup`: hide every corpse except yours and your group's (mobs included).
 - `/hidecorpse auto all`: hide every corpse, yours included.
 - `/hidecorpse auto npc`: hide mob corpses only.
@@ -32,7 +37,8 @@ as they did before this build.
 
 **T2. Turning it on: `/hidecorpse auto players`**
 Chat says `/hidecorpse auto: players (N hidden now; kept across zones and logins)`. Other players' corpses in view
-disappear at once. Your own, your group's and mob corpses stay.
+disappear at once. Your own, your group's, your raid's and mob corpses stay. Camp and come back in a raid: raid
+corpses are still visible.
 
 **T3. Survives zoning (the round 1 failure)**
 With `players` on, zone somewhere with player corpses. Within about 15 seconds of arriving, other players' corpses
@@ -44,8 +50,8 @@ Camp to character select and log back in. Within about 15 seconds chat says
 `zeal.ini` has `HideCorpseAuto=4`. Repeat once after fully restarting EverQuest.
 
 **T5. A new death**
-With `players` on, when a player outside your group dies near you, their corpse hides about a second later.
-When a groupmate dies, their corpse stays visible. A mob you kill leaves a visible corpse.
+With `players` on, when a player outside your group and raid dies near you, their corpse hides about a second later.
+When a groupmate or raid member dies, their corpse stays visible. A mob you kill leaves a visible corpse.
 
 **T6. A wrong word**
 `/hidecorpse auto hidebutgroup` is accepted as `allbutgroup`; `/hidecorpse auto banana` prints `Not a mode: banana`
@@ -60,7 +66,7 @@ included. `npc`: mob corpses only.
 
 **T9. Options window**
 General tab, second column, "Hide corpses": it shows the current mode; choosing "Players only" does the same as
-`/hidecorpse auto players`.
+`/hidecorpse auto players`. With the window open, type `/hidecorpse auto npc`: the box changes to match at once.
 
 **T10. Looting and rezzing still work**
 Corpses you need: `/hidecorpse showlast` (unhides the last corpse Zeal hid, auto mode included; auto leaves it alone until you zone), or `/hidecorpse auto off` then
