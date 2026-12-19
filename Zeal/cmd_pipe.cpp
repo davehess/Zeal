@@ -92,12 +92,23 @@ bool CmdPipe::hosts_are_local(const std::string &eqhost_text, std::string &why) 
   std::istringstream stream(eqhost_text);
   std::string line;
   int host_count = 0;
+  // Two layouts hold the servers the client really connects to, and every entry in either is checked:
+  //   the eqmac client's bracket blocks, one quoted "host:port" per line inside [Login Servers] / [Registration Servers];
+  //   "Host=host:port" lines.
+  // Checking only Host= lines refused every stock eqhost.txt, and let a live bracketed entry through next to a local Host= line.
   while (std::getline(stream, line)) {
-    size_t eq = line.find('=');
-    if (eq == std::string::npos) continue;
-    if (_stricmp(trim(line.substr(0, eq)).c_str(), "Host") != 0) continue;
+    std::string entry = trim(line);
+    std::string value;
+    if (entry.size() >= 2 && entry.front() == '"' && entry.back() == '"') {
+      value = trim(entry.substr(1, entry.size() - 2));
+    } else {
+      size_t eq = entry.find('=');
+      if (eq == std::string::npos) continue;
+      if (_stricmp(trim(entry.substr(0, eq)).c_str(), "Host") != 0) continue;
+      value = trim(entry.substr(eq + 1));
+      if (value.size() >= 2 && value.front() == '"' && value.back() == '"') value = trim(value.substr(1, value.size() - 2));
+    }
     ++host_count;
-    std::string value = trim(line.substr(eq + 1));
     if (names_live_server(value)) {
       why = "eqhost.txt host names the live server";
       return false;
@@ -110,7 +121,7 @@ bool CmdPipe::hosts_are_local(const std::string &eqhost_text, std::string &why) 
     }
   }
   if (host_count == 0) {
-    why = "eqhost.txt has no Host entry";
+    why = "eqhost.txt has no server entry";
     return false;  // An empty file or one with no Host entry is refused.
   }
   return true;
