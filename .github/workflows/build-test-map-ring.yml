@@ -1,0 +1,84 @@
+# Compile and test build for /map ring auto (feat/map-ring-auto) plus the pipe's map_rings field (feat/pipe-map-ring),
+# on upstream main. Lives only on test-map-ring, so it never rides into either feature branch.
+# Every push rebuilds and replaces the zip on the rolling `test-map-ring-build` prerelease.
+
+name: Build test-map-ring
+
+on:
+  push:
+    branches: [test-map-ring]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-test-map-ring
+  cancel-in-progress: true
+
+env:
+  SOLUTION_FILE_PATH: ./Zeal.sln
+  RELEASE_TAG: test-map-ring-build
+
+jobs:
+  build:
+    name: Build and publish the test-map-ring prerelease
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Short hash for the build label
+        id: git
+        shell: bash
+        run: echo "short_hash=$(git rev-parse --short "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+
+      - name: Build the Zeal solution
+        env:
+          ZEAL_BUILD_VERSION: mapring-${{ steps.git.outputs.short_hash }}
+        run: |
+          msbuild /m /p:Configuration=Release /p:Platform=x86 /p:zeal_build_version=$env:ZEAL_BUILD_VERSION /p:LanguageStandard=stdcpp20 $env:SOLUTION_FILE_PATH /p:ExportHeader="" /p:ScanDependencies=""
+
+      - name: Zip the build (same contents as an upstream release)
+        shell: pwsh
+        run: |
+          7z a -tzip zeal_test-map-ring.zip ./Release/Zeal.asi ./Release/Zeal.pdb ./Zeal/uifiles README.md
+          7z rn zeal_test-map-ring.zip README.md Zeal_README.md
+
+      - name: Keep the zip on the run too
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeal_test-map-ring_${{ steps.git.outputs.short_hash }}
+          path: zeal_test-map-ring.zip
+
+      - name: Move the release tag to this commit
+        shell: bash
+        run: |
+          git tag -f "$RELEASE_TAG" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$RELEASE_TAG"
+
+      - name: Publish the rolling prerelease
+        uses: ncipollo/release-action@v1
+        with:
+          tag: ${{ env.RELEASE_TAG }}
+          name: test-map-ring (${{ steps.git.outputs.short_hash }})
+          commit: ${{ github.sha }}
+          prerelease: true
+          makeLatest: false
+          allowUpdates: true
+          removeArtifacts: true
+          artifacts: zeal_test-map-ring.zip
+          artifactContentType: application/zip
+          artifactErrorsFailBuild: true
+          body: |
+            Test build of the fork's test-map-ring branch (commit ${{ github.sha }}): upstream Zeal plus two opt-in changes.
+            Not an official Zeal release, and not part of Wolf Pack Zeal yet.
+            - /map ring auto: keeps a ring at your tracking distance on the map, re-sized as your skill rises and
+              re-drawn in every zone (saved). /map ring auto off stops it. No Tracking skill, no ring.
+            - The pipe's player message carries map_rings (the ring radii), so Mimic's Map can draw the same ring.
+            Install: copy Zeal.asi into the EverQuest folder and merge uifiles/ over yours. Zeal's options window
+            shows the build as "mapring-${{ steps.git.outputs.short_hash }}".
+            To try: /map ring auto, open the in-game map and Mimic's Map, zone once, and check both show the ring.
