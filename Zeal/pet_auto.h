@@ -11,8 +11,9 @@
 // - notaunt: the explicit "taunt off" command (summoned pets are created taunting; /pet taunt is a toggle).
 // - hold: the explicit "hold" command. The server honours it only with the Pet Discipline AA, and /pet attack or
 //   /pet guard me releases it, as for a hold you give by hand.
-// - famdismiss: "get lost" for a wizard's familiar, and only when the pet IS the familiar (a buff with the familiar
-//   effect is up). The buff stays; the server summons the familiar again at the next zone-in, so this repeats.
+// - famdismiss: "get lost" for a wizard's familiar, and only when the pet IS the familiar: a buff with the familiar
+//   effect is up AND the pet is named "<you>`s familiar". The buff stays; the server summons the familiar again at
+//   the next zone-in, so this repeats.
 // Every order is explicit and idempotent, never a toggle.
 class PetAuto {
  public:
@@ -23,9 +24,10 @@ class PetAuto {
   PetAuto(PetAuto const &) = delete;
   PetAuto &operator=(PetAuto const &) = delete;
 
-  ZealSetting<bool> setting_no_taunt = {false, "Zeal", "AutoPetTauntOff", false};
-  ZealSetting<bool> setting_hold = {false, "Zeal", "AutoPetHold", false};
-  ZealSetting<bool> setting_fam_dismiss = {false, "Zeal", "AutoPetFamiliarDismiss", false};
+  // Per character: a necromancer and a magician on one account rarely want the same pet orders.
+  ZealSetting<bool> setting_no_taunt = {false, "Zeal", "AutoPetTauntOff", true};
+  ZealSetting<bool> setting_hold = {false, "Zeal", "AutoPetHold", true};
+  ZealSetting<bool> setting_fam_dismiss = {false, "Zeal", "AutoPetFamiliarDismiss", true};
 
  private:
   void CallbackMainLoop();

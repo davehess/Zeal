@@ -1,5 +1,6 @@
 #include "pet_auto.h"
 
+#include <cctype>
 #include <climits>
 
 #include "callbacks.h"
@@ -93,6 +94,27 @@ bool PetAuto::HasFamiliarBuff() {
   return false;
 }
 
+// True when the pet is named as the player's familiar. The server names one "<owner>`s_familiar" (EQMacEmu
+// zone/pets.cpp, petnaming 1), and the spawn name can carry trailing digits. Compared case-insensitively with
+// the underscore read as a space and either apostrophe accepted.
+static bool is_named_own_familiar(const Zeal::GameStructures::Entity *pet) {
+  const auto *self = Zeal::Game::get_self();
+  if (!pet || !self) return false;
+  auto normalize = [](const char *raw) {
+    std::string out;
+    for (const char *c = raw; *c; ++c) {
+      char ch = *c;
+      if (ch == '_') ch = ' ';
+      if (ch == '\'') ch = '`';
+      out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+    }
+    while (!out.empty() && std::isdigit(static_cast<unsigned char>(out.back()))) out.pop_back();
+    return out;
+  };
+  const std::string owner = normalize(self->Name);
+  return !owner.empty() && normalize(pet->Name) == owner + "`s familiar";
+}
+
 void PetAuto::CallbackMainLoop() {
   const auto *self = Zeal::Game::get_self();
   if (!self || !self->ActorInfo) {  // Zoning or character select.
@@ -132,7 +154,7 @@ void PetAuto::CallbackMainLoop() {
   // may not carry our spawn id as its owner). Waiting for the entity is only a sign the client has the pet attached.
   const auto *pet = Zeal::Game::get_entity_by_id(pet_id);
   if (pet) {
-    if (fam_dismiss && HasFamiliarBuff()) {
+    if (fam_dismiss && HasFamiliarBuff() && is_named_own_familiar(pet)) {
       Zeal::Game::pet_command(Zeal::GameEnums::PetCommand::GoAway, 0);  // The familiar goes; its buff stays.
     } else {
       if (no_taunt) Zeal::Game::pet_command(Zeal::GameEnums::PetCommand::TauntOff, 0);
