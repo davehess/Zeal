@@ -1,0 +1,257 @@
+# Builds the Zeal TEST HARNESS for every active test release: the release + upstream main + the command pipe
+# (feat/cmd-pipe), compiled with ZEAL_CMD_PIPE. PRIVATE TEST SERVERS ONLY, NOT FOR PROJECT QUARM.
+# See harness/README.md.
+#
+# Must live on the default branch: scheduled workflows only run there.
+#
+# Targets: every `test-*-build` tag whose commit is under 30 days old, plus/minus harness/targets.txt.
+# Each target has a fingerprint (release sha, upstream main sha, feat/cmd-pipe sha, harness/ and this file).
+# A target whose harness release already carries its fingerprint is skipped. A merge that conflicts (other than
+# the expected named_pipe.h enum, solved by harness/resolve_named_pipe.py) or a failed compile stops that
+# target only and leaves its previous harness release untouched.
+
+name: Build test harness
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'harness/**'
+      - '.github/workflows/build-harness.yml'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Rebuild even if nothing changed'
+        type: boolean
+        default: false
+      only:
+        description: 'Build only this release tag (blank = all targets)'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-harness
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: CoastalRedwood/Zeal
+  PIPE_BRANCH: feat/cmd-pipe
+  MAX_AGE_DAYS: 30
+
+jobs:
+  plan:
+    name: Work out which harness builds are out of date
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Plan
+        id: plan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          set -euo pipefail
+          UP=$(git ls-remote "https://github.com/$UPSTREAM.git" refs/heads/main | cut -f1)
+          CP=$(git rev-parse "origin/$PIPE_BRANCH")
+          CI=$(git rev-parse HEAD:harness | cut -c1-12)-$(git rev-parse HEAD:.github/workflows/build-harness.yml | cut -c1-12)
+          [ -n "$UP" ] || { echo "::error::Could not read $UPSTREAM main."; exit 1; }
+
+          NOW=$(date +%s); CUTOFF=$((NOW - MAX_AGE_DAYS * 86400))
+          : > targets.list
+          for t in $(git tag -l 'test-*-build'); do
+            case "$t" in test-harness-build|*-harness*) continue ;; esac
+            if [ "$(git log -1 --format=%ct "$t^{commit}")" -ge "$CUTOFF" ]; then echo "$t" >> targets.list; fi
+          done
+          while read -r line; do
+            case "$line" in
+              -*) grep -vxF -- "${line#-}" targets.list > targets.tmp || true; mv targets.tmp targets.list ;;
+              *) git rev-parse -q --verify "$line^{commit}" >/dev/null && echo "$line" >> targets.list \
+                   || echo "::warning file=harness/targets.txt::Tag '$line' not found, skipped." ;;
+            esac
+          done < <(tr -d '\r' < harness/targets.txt | grep -Ev '^[[:space:]]*(#|$)' | awk '{print $1}' || true)
+          sort -u targets.list -o targets.list
+          if [ -n "$ONLY" ]; then grep -xF -- "$ONLY" targets.list > targets.tmp || echo "$ONLY" > targets.tmp; mv targets.tmp targets.list; fi
+
+          {
+            echo "## Test harness builds (private test servers only, not for Project Quarm)"
+            echo "- Upstream $UPSTREAM main: \`${UP:0:7}\`"
+            echo "- $PIPE_BRANCH: \`${CP:0:7}\`"
+            echo ""
+            echo "| Release | Commit | Harness release | Outcome |"
+            echo "|---|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo '[]' > matrix.json
+          while read -r t; do
+            SHA=$(git rev-parse "$t^{commit}")
+            NAME=${t%-build}
+            if [ "$t" = "test-all-alpha-build" ]; then HTAG=test-harness-build; else HTAG="$NAME-harness"; fi
+            FP="$t@$SHA up@$UP pipe@$CP ci@$CI"
+            BODY=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$HTAG" --jq .body 2>/dev/null | tr -d '\r' || true)
+            if [ "$FORCE" != "true" ] && printf '%s\n' "$BODY" | grep -qF "<!-- harness-fingerprint: $FP -->"; then
+              echo "| \`$t\` | \`${SHA:0:7}\` | \`$HTAG\` | up to date |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            echo "| \`$t\` | \`${SHA:0:7}\` | \`$HTAG\` | building |" >> "$GITHUB_STEP_SUMMARY"
+            jq --arg tag "$t" --arg sha "$SHA" --arg name "$NAME" --arg htag "$HTAG" --arg fp "$FP" \
+               --arg up "$UP" --arg cp "$CP" \
+               '. + [{tag:$tag, sha:$sha, name:$name, htag:$htag, fp:$fp, up:$up, cp:$cp}]' matrix.json > m.tmp
+            mv m.tmp matrix.json
+          done < targets.list
+
+          echo "matrix=$(jq -c . matrix.json)" >> "$GITHUB_OUTPUT"
+          echo "count=$(jq length matrix.json)" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Harness for ${{ matrix.target.tag }}
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      TAG: ${{ matrix.target.tag }}
+      SHA: ${{ matrix.target.sha }}
+      NAME: ${{ matrix.target.name }}
+      HTAG: ${{ matrix.target.htag }}
+      FP: ${{ matrix.target.fp }}
+      UP: ${{ matrix.target.up }}
+      CP: ${{ matrix.target.cp }}
+      BRANCH: harness/${{ matrix.target.name }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Keep the harness helpers from main
+        shell: bash
+        run: cp -r harness "$RUNNER_TEMP/harness"
+
+      - name: Merge the release, upstream main and the command pipe
+        id: assemble
+        shell: bash
+        run: |
+          set -uo pipefail
+          GIT="git -c user.name=Zeal-harness-build -c user.email=zeal-harness-build@users.noreply.github.com"
+          stop() { echo "::error title=Harness for $TAG stopped::$1 The previous $HTAG release is untouched."
+                   echo "- \`$TAG\`: stopped. $1" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          git checkout -q -B "$BRANCH" "$SHA" || stop "Could not check out $SHA."
+          git fetch -q --no-tags "https://github.com/$UPSTREAM.git" "$UP" || stop "Could not fetch $UPSTREAM main."
+          if ! $GIT merge -q --no-edit -m "Harness: merge $UPSTREAM main ${UP:0:7}" "$UP" < /dev/null; then
+            FILES=$(git diff --name-only --diff-filter=U | tr '\n' ' ')
+            git merge --abort
+            stop "Upstream main ${UP:0:7} conflicts with $TAG in: $FILES. Merge upstream into the release branch by hand."
+          fi
+          RESOLVED=no
+          if ! $GIT merge -q --no-edit -m "Harness: merge $PIPE_BRANCH ${CP:0:7}" "$CP" < /dev/null; then
+            if python "$RUNNER_TEMP/harness/resolve_named_pipe.py" && $GIT commit -q --no-edit; then
+              RESOLVED=yes
+            else
+              FILES=$(git diff --name-only --diff-filter=U | tr '\n' ' ')
+              git merge --abort
+              stop "$PIPE_BRANCH ${CP:0:7} conflicts with $TAG in: $FILES. Fix it on $PIPE_BRANCH or the release branch."
+            fi
+          fi
+          {
+            echo "sha=$(git rev-parse HEAD)"
+            echo "short_hash=$(git rev-parse --short HEAD)"
+            echo "resolved=$RESOLVED"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build with the command pipe compiled in
+        env:
+          ZEAL_BUILD_VERSION: testharness-${{ matrix.target.name }}-${{ steps.assemble.outputs.short_hash }}
+          CL: /DZEAL_CMD_PIPE
+        run: |
+          msbuild /m /p:Configuration=Release /p:Platform=x86 /p:zeal_build_version=$env:ZEAL_BUILD_VERSION /p:LanguageStandard=stdcpp20 ./Zeal.sln /p:ExportHeader="" /p:ScanDependencies=""
+
+      - name: Release notes
+        shell: bash
+        env:
+          RESOLVED: ${{ steps.assemble.outputs.resolved }}
+          BUILT: ${{ steps.assemble.outputs.sha }}
+        run: |
+          ENUM_NOTE=""
+          [ "$RESOLVED" = "yes" ] && ENUM_NOTE="- \`Zeal/named_pipe.h\`: the release's pipe message list kept, \`command_result\` added for the harness (automatic)."
+          cat > "$RUNNER_TEMP/release-body.md" <<EOF
+          **Not for Project Quarm. For private test servers only** (a server you run yourself, on loopback or your own LAN).
+          Never install this in a client that connects to Project Quarm or any other public server. Use the official Zeal release there.
+
+          Test harness build of \`$TAG\`, with the command pipe compiled in (\`ZEAL_CMD_PIPE\`). The pipe is off by default
+          (\`CommandPipe=TRUE\` in zeal.ini, or \`/cmdpipe on\`), and opens only when every server in eqhost.txt is loopback or a
+          private IPv4 address. See HARNESS_README.md in the zip.
+
+          Built from \`$BUILT\` (branch \`$BRANCH\`):
+          - Release \`$TAG\` at \`$SHA\`
+          - Upstream $UPSTREAM \`main\` at \`$UP\`
+          - Command pipe \`$PIPE_BRANCH\` at \`$CP\`
+          $ENUM_NOTE
+
+          <!-- harness-fingerprint: $FP -->
+          EOF
+
+      - name: Zip the build
+        shell: pwsh
+        run: |
+          Copy-Item "$env:RUNNER_TEMP/harness/README.md" HARNESS_README.md
+          7z a -tzip "zeal_$($env:NAME)-harness.zip" ./Release/Zeal.asi ./Release/Zeal.pdb ./Zeal/uifiles README.md LICENSE HARNESS_README.md
+          7z rn "zeal_$($env:NAME)-harness.zip" README.md Zeal_README.md
+
+      - name: Keep the zip on the run too
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeal_${{ matrix.target.name }}-harness_${{ steps.assemble.outputs.short_hash }}
+          path: zeal_${{ matrix.target.name }}-harness.zip
+
+      - name: Push the build branch and move the release tag
+        shell: bash
+        env:
+          BUILT: ${{ steps.assemble.outputs.sha }}
+        run: |
+          git push -f origin "$BRANCH"
+          git tag -f "$HTAG" "$BUILT"
+          git push -f origin "refs/tags/$HTAG"
+
+      - name: Publish the rolling prerelease
+        uses: ncipollo/release-action@v1
+        with:
+          tag: ${{ matrix.target.htag }}
+          name: ${{ matrix.target.name }} harness (testharness-${{ matrix.target.name }}-${{ steps.assemble.outputs.short_hash }}) - private test servers only, not for Project Quarm
+          commit: ${{ steps.assemble.outputs.sha }}
+          prerelease: true
+          makeLatest: false
+          allowUpdates: true
+          removeArtifacts: true
+          artifacts: zeal_${{ matrix.target.name }}-harness.zip
+          artifactContentType: application/zip
+          artifactErrorsFailBuild: true
+          bodyFile: ${{ runner.temp }}/release-body.md
+
+      - name: Record the outcome
+        if: always()
+        shell: bash
+        env:
+          STATUS: ${{ job.status }}
+        run: |
+          echo "- \`$TAG\` -> \`$HTAG\`: $STATUS" >> "$GITHUB_STEP_SUMMARY"

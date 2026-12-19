@@ -1,0 +1,13 @@
+# Which releases get a test harness build (.github/workflows/build-harness.yml).
+#
+# Automatic: every rolling test prerelease tag `test-*-build` whose commit is less than 30 days old.
+# A new test release is picked up on the next run (hourly) with no change here; one that stops being
+# updated drops off after 30 days. Its last harness release stays where it is.
+#
+# This file adds to or removes from that list, one tag per line:
+#   <tag>     also build this tag (any age), for example a release that is not a test-* tag
+#   -<tag>    never build this tag
+# Full-line # comments and blank lines are ignored.
+
+# The Wolf Pack guild build, so the exact build the guild runs can be tested with the pipe.
+wolfpack-beta
