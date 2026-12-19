@@ -68,6 +68,7 @@ class ZoneMap {
   void set_show_grid(bool enable, bool update_default = true);
   bool set_grid_pitch(int new_pitch, bool update_default = true);
   bool set_ring_radius(int new_radius, bool update_default = true);
+  const std::vector<int> &get_ring_radii() const { return map_ring_radius; }
   bool set_name_length(int new_length, bool update_default = true);
   bool set_map_data_mode(int new_mode, bool update_default = true);
   bool set_map_zoom_default_index(int new_index, bool update_default = true);

@@ -921,6 +921,11 @@ targeting it:
 Both are omitted when there is no pet or its entity can't be found. Unlike `target_loc` there is
 no distance limit, since it is your own pet.
 
+It also carries the rings `/map ring` draws around you, so an external map can draw the same ones:
+- `map_rings` - array of ring radii in game units, e.g. `[740]` after `/map ring` with tracking skill
+
+Omitted when no ring is on. A heading line with no ring is not listed.
+
 #### Raid and group appearance
 With `/pipeverbose` on, `raid` (type 5) and `group` (type 6) members that are in the zone with you
 carry an `appearance` object describing how they are rendered, so a consumer (a map or replay
