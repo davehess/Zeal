@@ -1278,7 +1278,13 @@ with the automatic track range, use the word `track` for the value. Radius value
 below 10, or above 10000. Ring color settings are respective to the order in which the value
 is entered, not from innermost to outtermost rings.
 
+`/map ring auto` (saved, off by default) turns the tracking ring on by itself: at every zone-in it
+shows one ring at your tracking distance, and keeps it matched as your Tracking skill rises. Setting
+a ring by hand (`/map ring 500`, `off`) takes over until the next zone. A character with no Tracking
+skill shows no ring. `/map ring auto` toggles it; `auto on` and `auto off` set it.
+
 * Command examples:
+  - `/map ring auto` toggles the automatic tracking ring (kept across zones and logins)
   - `/map ring` if visible or a non-tracker, turns ring off
   - `/map ring` if not visible, sets the ring at max tracking distance per skill level
   - `/map ring on` sets the ring at max tracking distance per skill level

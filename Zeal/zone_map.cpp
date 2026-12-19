@@ -1684,6 +1684,7 @@ bool ZoneMap::is_zlevel_change() const {
 // System callback to execute the map rendering.
 void ZoneMap::callback_render() {
   process_external_window_messages();  // Handle even when map disabled.
+  update_auto_ring();                   // Also while the map is closed, so the ring is ready (and on the pipe).
 
   if (!enabled || !Zeal::Game::is_in_game() || !wnd) return;
 
@@ -2047,6 +2048,25 @@ static int get_tracking_distance() {
   const bool long_range = (zone_type == 1) || (zone_type == 2) || (zone_type == 5);
   return long_range ? (500 + skill_level * 10 + max(0, (skill_level - 100)) * 10)
                     : (500 + skill_level / 2 + max(0, (skill_level - 100)) * 4);
+}
+
+// /map ring auto: while on and the ring shown is its own, keep one ring at the current tracking distance. Checked every
+// 2 s, which covers zoning (the zone type sets the formula), skill-ups and a character with no Tracking skill. A ring
+// the player sets by hand (/map ring <radius>, off) is left alone until the next zone.
+void ZoneMap::update_auto_ring() {
+  if (!setting_ring_auto.get() || !ring_auto_owned || !Zeal::Game::is_in_game()) return;
+  const ULONGLONG now = GetTickCount64();
+  if (now < ring_auto_next_check) return;
+  ring_auto_next_check = now + 2000;
+  const int distance = get_tracking_distance();
+  if (!distance) {
+    map_ring_radius.clear();
+    return;
+  }
+  const int clamped = max(kMinRadiusSize, min(kMaxRadiusSize, distance));
+  if (map_ring_radius.size() == 1 && map_ring_radius[0] == clamped) return;
+  map_ring_radius.clear();
+  set_ring_radius(clamped, false);
 }
 
 bool ZoneMap::set_ring_radius(int new_radius, bool update_default) {
@@ -2854,6 +2874,27 @@ void ZoneMap::parse_grid(const std::vector<std::string> &args) {
 
 void ZoneMap::parse_ring(const std::vector<std::string> &args) {
   int ring_radius = 0;
+  if (args.size() >= 3 && args[2] == "auto") {  // /map ring auto [on|off]: toggles, or sets, the saved tracking ring.
+    bool on = !setting_ring_auto.get();
+    if (args.size() == 4 && (args[3] == "on" || args[3] == "off")) on = (args[3] == "on");
+    setting_ring_auto.set(on);
+    if (on) {
+      ring_auto_owned = true;
+      ring_auto_next_check = 0;
+      update_auto_ring();
+      if (get_tracking_distance())
+        Zeal::Game::print_chat("Map ring auto: on (your tracking distance, every zone; /map ring auto off to stop)");
+      else
+        Zeal::Game::print_chat("Map ring auto: on, but this character has no Tracking skill, so no ring shows");
+    } else {
+      if (ring_auto_owned) map_ring_radius.clear();
+      ring_auto_owned = false;
+      Zeal::Game::print_chat("Map ring auto: off");
+    }
+    return;
+  }
+  // Any other ring command (but the heading toggle) makes it the player's own ring until the next zone.
+  if (!(args.size() == 3 && args[2] == "heading")) ring_auto_owned = false;
   if ((args.size() == 2 && map_ring_radius.size() >= 1) || (args.size() == 3 && args[2] == "off")) {
       // map ring & size > 1 || map ring off
     map_ring_radius.clear();
@@ -2878,7 +2919,7 @@ void ZoneMap::parse_ring(const std::vector<std::string> &args) {
     }
   } else if (args.size() < 3 || args.size() > 6)
     Zeal::Game::print_chat(
-        "Usage: /map ring [radius#, on, off, heading] (blank disables or uses calculated track range)");
+        "Usage: /map ring [radius#, on, off, heading, auto] (blank disables or uses calculated track range)");
 }
 
 void ZoneMap::parse_font(const std::vector<std::string> &args) {
@@ -3135,6 +3176,8 @@ void ZoneMap::reset_zone_state() {
   map_level_index = default_to_zlevel_autofade ? -1 : 0;
   zoom_factor = kDefaultZoomFactors[map_zoom_default_index];  // Reset for consistent behavior.
   map_ring_radius.clear();                                    // Disable since skill-based range is zone dependent.
+  ring_auto_owned = setting_ring_auto.get();                  // /map ring auto puts it back for the new zone.
+  ring_auto_next_check = 0;
   manual_on_move_trigger = false;
   reset_mouse();
   enable_autocenter();
