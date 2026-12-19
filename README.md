@@ -1420,3 +1420,43 @@ P x, y, z, red, green, blue, ignored, label_string
 * Command examples:
   - `/map data_mode both` adds external zone map file data if present to internal maps
   - `/map data_mode external` uses external zone map files if present to replace internal maps
+
+## Test harness command pipe (harness builds only)
+> **Not for Project Quarm.** Harness builds are for private test servers only (a server you run yourself, on
+> loopback or your own LAN). Never install a harness build in a client that connects to Project Quarm or any other
+> public server. Use the official Zeal release there.
+
+An automated tester can run chat commands on a local test client without stealing keyboard focus. This exists
+only in the separate test harness build (compiled with `ZEAL_CMD_PIPE`). Release builds, and every other
+build, do not contain it: no pipe, no thread, no command, no setting.
+
+* Opt-in: the pipe opens only when `CommandPipe=TRUE` in the `[Zeal]` section of zeal.ini (default off) and the
+  gate below passes. `/cmdpipe on|off` opens or closes it live; `/cmdpipe on` says which gate condition failed.
+* Pipe: `\\.\pipe\zeal_cmd_<pid>`. Inbound only, byte mode, a security descriptor that grants the current
+  Windows user only, remote clients rejected, one client at a time.
+* Requests: one JSON object per line (UTF-8, ends in `\n`, at most 255 characters):
+  `{"id":"<up to 32 chars>","cmd":"<text>","wait_ms":500}`. `cmd` is anything the chat box accepts: `/` commands
+  (game and Zeal), `#` commands and plain text. `wait_ms` is optional (default 500, clamped to 0..5000).
+  `{"id":"...","query":"state"}` is answered `accepted:true` with `name`, `zone_id`, `in_game` and `pid` (read-only).
+  `{"id":"...","query":"inventory"|"windows"}` is accepted but answered `accepted:false, error:"query not
+  implemented"` (planned).
+* `command_result` is pipe type 14 in the Wolf Pack test builds (12 and 13 are the cast and AA messages); a reader
+  should not hard-code it from another build.
+* Execution: on the game thread, at most 10 a second, only while in game, through the same path as a typed chat
+  line. Each executed command is shown in chat as `[cmd-pipe] <cmd>`. At most 64 requests wait; extras are rejected.
+* Replies: when a client is connected to Zeal's normal (outbound) pipe, every request gets one `command_result`
+  message (type 14) with data `{"id","cmd","accepted":true|false,"error":null|"<why>","chat":[...]}`, where `chat`
+  holds the chat lines printed between running the command and `wait_ms` later. Rejections are sent too: `bad JSON`,
+  `queue full`, `not in game`, `gate closed`, `command pipe closed`, `line too long`, `query not implemented`.
+* Gate (all must hold; checked when the pipe is switched on and at every zone-in, and the pipe closes with a chat
+  line saying why if it stops holding): every server entry in `eqhost.txt` (game folder) is a loopback address
+  (`127.0.0.0/8`, `localhost`, `::1`) or a literal private IPv4 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`);
+  every quoted string on any line (such as the `"host:port"` entries in the `[Login Servers]` /
+  `[Registration Servers]` blocks) counts as a server entry, as does the value of an unquoted `Host=` line; a file with
+  no entry, or with an unmatched quote, is refused;
+  no host contains `pq.proj`, `projectquarm` or `takproject`; and the client's world name (the suffix it puts in
+  its per-world file names) is not one of those. Other hostnames are never accepted and nothing is looked up. A
+  missing, empty or unreadable file closes the gate. The world name is not required to equal `local`: the client
+  only exposes the file name suffix, which on a LAN test server is an address.
+* Visible: chat lines when the pipe opens, at every zone-in while it is open (`[harness] command pipe ON (pid
+  <pid>)`), and when a client connects or disconnects, plus `CMD PIPE: local` drawn at the top left of the screen.
