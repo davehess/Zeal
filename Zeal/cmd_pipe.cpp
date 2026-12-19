@@ -9,6 +9,7 @@
 #include <fstream>
 #include <memory>
 #include <sstream>
+#include <vector>
 
 #include <sddl.h>
 
@@ -96,28 +97,37 @@ bool CmdPipe::hosts_are_local(const std::string &eqhost_text, std::string &why) 
   //   the eqmac client's bracket blocks, one quoted "host:port" per line inside [Login Servers] / [Registration Servers];
   //   "Host=host:port" lines.
   // Checking only Host= lines refused every stock eqhost.txt, and let a live bracketed entry through next to a local Host= line.
+  // Every quoted string on any line counts as an entry, so an inline { "host:port" } is checked too, and so
+  // does the value of an unquoted Host= line. An unmatched quote refuses the pipe.
   while (std::getline(stream, line)) {
     std::string entry = trim(line);
-    std::string value;
-    if (entry.size() >= 2 && entry.front() == '"' && entry.back() == '"') {
-      value = trim(entry.substr(1, entry.size() - 2));
-    } else {
+    std::vector<std::string> values;
+    for (size_t open = entry.find('"'); open != std::string::npos;) {
+      size_t close = entry.find('"', open + 1);
+      if (close == std::string::npos) {
+        why = "eqhost.txt has an unmatched quote";
+        return false;
+      }
+      values.push_back(trim(entry.substr(open + 1, close - open - 1)));
+      open = entry.find('"', close + 1);
+    }
+    if (values.empty()) {
       size_t eq = entry.find('=');
-      if (eq == std::string::npos) continue;
-      if (_stricmp(trim(entry.substr(0, eq)).c_str(), "Host") != 0) continue;
-      value = trim(entry.substr(eq + 1));
-      if (value.size() >= 2 && value.front() == '"' && value.back() == '"') value = trim(value.substr(1, value.size() - 2));
+      if (eq != std::string::npos && _stricmp(trim(entry.substr(0, eq)).c_str(), "Host") == 0)
+        values.push_back(trim(entry.substr(eq + 1)));
     }
-    ++host_count;
-    if (names_live_server(value)) {
-      why = "eqhost.txt host names the live server";
-      return false;
-    }
-    unsigned octets[4];
-    if (is_loopback_literal(value)) continue;
-    if (!parse_ipv4_host(value, octets) || !is_local_ipv4(octets)) {
-      why = "eqhost.txt points at a non-local server";
-      return false;
+    for (const std::string &value : values) {
+      ++host_count;
+      if (names_live_server(value)) {
+        why = "eqhost.txt host names the live server";
+        return false;
+      }
+      unsigned octets[4];
+      if (is_loopback_literal(value)) continue;
+      if (!parse_ipv4_host(value, octets) || !is_local_ipv4(octets)) {
+        why = "eqhost.txt points at a non-local server";
+        return false;
+      }
     }
   }
   if (host_count == 0) {

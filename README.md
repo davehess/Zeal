@@ -1437,8 +1437,9 @@ build, do not contain it: no pipe, no thread, no command, no setting.
 * Gate (all must hold; checked when the pipe is switched on and at every zone-in, and the pipe closes with a chat
   line saying why if it stops holding): every server entry in `eqhost.txt` (game folder) is a loopback address
   (`127.0.0.0/8`, `localhost`, `::1`) or a literal private IPv4 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`);
-  server entries are the quoted `"host:port"` lines in the `[Login Servers]` / `[Registration Servers]` blocks and any
-  `Host=` lines, and a file with neither is refused;
+  every quoted string on any line (such as the `"host:port"` entries in the `[Login Servers]` /
+  `[Registration Servers]` blocks) counts as a server entry, as does the value of an unquoted `Host=` line; a file with
+  no entry, or with an unmatched quote, is refused;
   no host contains `pq.proj`, `projectquarm` or `takproject`; and the client's world name (the suffix it puts in
   its per-world file names) is not one of those. Other hostnames are never accepted and nothing is looked up. A
   missing, empty or unreadable file closes the gate. The world name is not required to equal `local`: the client
