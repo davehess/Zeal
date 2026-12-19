@@ -11,7 +11,8 @@
 #include "json.hpp"
 #include "zeal_settings.h"
 
-enum struct pipe_data_type { log, label, gauge, player, custom, raid, group, death, item, spell, consider, melee };
+enum struct pipe_data_type { log, label, gauge, player, custom, raid, group, death, item, spell, consider, melee,
+                          command_result };  // command_result: TEST BUILD cmd pipe replies (cmd_pipe.h).
 
 struct pipe_data {
   pipe_data_type type;
