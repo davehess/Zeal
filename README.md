@@ -738,8 +738,8 @@ toggle, and is only sent once per pet. The three settings are saved per characte
 - `notaunt`: sends "taunt off" (summoned pets are created taunting).
 - `hold`: sends "hold". The server only honours it with the Pet Discipline AA, and `/pet attack` or
   `/pet guard me` releases it as usual.
-- `famdismiss`: sends "get lost" to a wizard familiar, and only while a familiar buff is up on you (so it never
-  dismisses another pet). The buff stays and the server summons the familiar again at the next zone-in, so this
+- `famdismiss`: sends "get lost" to a wizard familiar, and only while a familiar buff is up on you and the pet is
+  named as your familiar (``<you>`s familiar``), so it never dismisses another pet. The buff stays and the server summons the familiar again at the next zone-in, so this
   repeats then. When it applies, `notaunt` and `hold` are skipped for that pet.
 - Turning an order on also covers the pet you already have. The settings are saved in Zeal's ini.
 
