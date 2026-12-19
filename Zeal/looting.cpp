@@ -127,6 +127,9 @@ void Looting::set_hide_looted(bool val) {
 
 // Corpses the user brought back with /hidecorpse showlast; the auto mode leaves them alone until the next zone.
 static std::vector<short> auto_hide_exempt_ids;
+// Corpses the auto mode itself hid in this zone, so joining a raid can bring exactly those back (not ones hidden by
+// /hidecorpse looted or the client's own /hidecorpses).
+static std::vector<short> auto_hidden_ids;
 
 void Looting::unhide_last_hidden() {
   Zeal::GameStructures::Entity *corpse = nullptr;
@@ -209,6 +212,9 @@ bool is_own_or_group_corpse(const Zeal::GameStructures::Entity *corpse, bool inc
 // Hides one corpse if the mode covers it. Returns true when it hid it (or it was already hidden).
 bool auto_hide_corpse(Zeal::GameStructures::Entity *corpse, int mode) {
   if (!corpse || !corpse->ActorInfo || !corpse->ActorInfo->ViewActor_) return false;
+  // Paused in a raid (a tester, 2026-12-18: in a raid the corpses that matter are the raid's, and /hidecorpse looted
+  // already clears looted mob corpses). The main-loop check below brings back what it hid when you join one.
+  if (Zeal::Game::RaidInfo->is_in_raid()) return false;
   const bool is_npc = corpse->Type == Zeal::GameEnums::NPCCorpse;
   if (!is_npc && corpse->Type != Zeal::GameEnums::PlayerCorpse) return false;
   if (is_npc ? mode == kAutoPlayers : mode == kAutoNpc) return false;  // Mode does not cover this kind of corpse.
@@ -219,8 +225,25 @@ bool auto_hide_corpse(Zeal::GameStructures::Entity *corpse, int mode) {
   corpse->ActorInfo->IsInvisible = 1;                  // The flag the client's /hidecorpses sets.
   corpse->ActorInfo->ViewActor_->Flags |= 0x40000000;  // t3dSetActorInvisible(true).
   // Record it so /hidecorpse showlast can bring back the latest one auto mode hid.
-  if (newly_hidden) ZealService::get_instance()->looting_hook->set_last_hidden_corpse(corpse);
+  if (newly_hidden) {
+    ZealService::get_instance()->looting_hook->set_last_hidden_corpse(corpse);
+    auto_hidden_ids.push_back(corpse->SpawnId);
+  }
   return true;
+}
+
+// Brings back every corpse the auto mode hid in this zone that is still here and still hidden; returns how many.
+int show_auto_hidden_corpses() {
+  int shown = 0;
+  for (const short id : auto_hidden_ids) {
+    auto *corpse = Zeal::Game::get_entity_by_id(id);
+    if (!corpse || !corpse->ActorInfo || !corpse->ActorInfo->IsInvisible) continue;
+    if (corpse->Type != Zeal::GameEnums::NPCCorpse && corpse->Type != Zeal::GameEnums::PlayerCorpse) continue;
+    corpse->ActorInfo->IsInvisible = 0;  // As unhide_last_hidden: the client updates ViewActor_->Flags itself.
+    shown++;
+  }
+  auto_hidden_ids.clear();
+  return shown;
 }
 
 // Applies the mode to every corpse in the zone now; returns how many it hid.
@@ -237,8 +260,9 @@ int apply_auto_hide_corpses(int mode) {
 // corpses keep arriving after zone-in; each pass is a single walk of the entity list. Says once per session that it
 // is on, so a player who forgot the setting knows why corpses are missing.
 void Looting::schedule_auto_hide_corpses() {
-  // Spawn ids are reused across zones, so showlast exemptions end here. Cheap when off: one int compare.
+  // Spawn ids are reused across zones, so showlast exemptions (and the record of what auto hid) end here.
   auto_hide_exempt_ids.clear();
+  auto_hidden_ids.clear();
   if (setting_hide_corpse_auto.get() == kAutoOff) return;
   // Login fires EnterZone then InitUI, a zone change fires only EnterZone: run once per zone-in, not twice.
   static ULONGLONG last_scheduled = 0;
@@ -309,8 +333,12 @@ bool Looting::parse_hide_corpse_auto(const std::vector<std::string> &args) {
     if (update_options_ui_callback) update_options_ui_callback();  // An open options window shows the new mode.
     if (mode != kAutoOff) {
       const int hidden = apply_auto_hide_corpses(mode);
-      Zeal::Game::print_chat("/hidecorpse auto: %s (%d hidden now; kept across zones and logins)", auto_mode_name(mode),
-                             hidden);
+      if (Zeal::Game::RaidInfo->is_in_raid())
+        Zeal::Game::print_chat("/hidecorpse auto: %s (paused while you are in a raid; kept across zones and logins)",
+                               auto_mode_name(mode));
+      else
+        Zeal::Game::print_chat("/hidecorpse auto: %s (%d hidden now; kept across zones and logins)",
+                               auto_mode_name(mode), hidden);
       return true;
     }
   }
@@ -759,6 +787,29 @@ Looting::Looting(ZealService *zeal) {
         if (GetTickCount64() >= loot_next_item_time && loot_all) {
           looted_item();
           loot_next_item_time = 0;
+        }
+      },
+      callback_type::MainLoop);
+  // Auto mode pauses in a raid. Once a second (one compare when the auto mode is off): on joining a raid, bring back the
+  // corpses auto hid, including any hidden at zone-in before the raid list arrived; on leaving one, resume hiding.
+  zeal->callbacks->AddGeneric(
+      [this]() {
+        static ULONGLONG next_check = 0;
+        static bool was_in_raid = false;
+        const int mode = setting_hide_corpse_auto.get();
+        if (mode == kAutoOff || !Zeal::Game::is_in_game()) return;
+        const ULONGLONG now = GetTickCount64();
+        if (now < next_check) return;
+        next_check = now + 1000;
+        const bool in_raid = Zeal::Game::RaidInfo->is_in_raid();
+        if (in_raid == was_in_raid) return;
+        was_in_raid = in_raid;
+        if (in_raid) {
+          const int shown = show_auto_hidden_corpses();
+          Zeal::Game::print_chat("Hide corpses (auto %s) is paused while you are in a raid%s.", auto_mode_name(mode),
+                                 shown ? " (hidden corpses shown again)" : "");
+        } else {
+          apply_auto_hide_corpses(mode);
         }
       },
       callback_type::MainLoop);
