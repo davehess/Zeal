@@ -103,6 +103,7 @@
     <ClInclude Include="zone_map.h" />
     <ClInclude Include="miniz.h" />
     <ClInclude Include="named_pipe.h" />
+    <ClInclude Include="cmd_pipe.h" />
     <ClInclude Include="nameplate.h" />
     <ClInclude Include="npc_give.h" />
     <ClInclude Include="page10_binds.h" />
@@ -195,6 +196,7 @@
     <ClCompile Include="zone_map.cpp" />
     <ClCompile Include="miniz.c" />
     <ClCompile Include="named_pipe.cpp" />
+    <ClCompile Include="cmd_pipe.cpp" />
     <ClCompile Include="nameplate.cpp" />
     <ClCompile Include="npc_give.cpp" />
     <ClCompile Include="page10_binds.cpp" />

@@ -14,7 +14,12 @@
 #include "zeal_settings.h"
 
 // New types take explicit values so that builds carrying different optional types agree on the wire.
-enum struct pipe_data_type { log, label, gauge, player, custom, raid, group, death, item, spell, consider, melee, cast = 12, aa = 13 };
+enum struct pipe_data_type { log, label, gauge, player, custom, raid, group, death, item, spell, consider, melee, cast = 12, aa = 13
+#ifdef ZEAL_CMD_PIPE
+  ,
+  command_result = 14  // Harness build only: reply to a command sent on the command pipe.
+#endif
+};
 
 struct pipe_data {
   pipe_data_type type;
