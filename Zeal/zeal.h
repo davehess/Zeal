@@ -95,6 +95,9 @@ class ZealService {
   std::unique_ptr<class Survey> survey = nullptr;
 
   std::unique_ptr<class NamedPipe> pipe = nullptr;
+#ifdef ZEAL_CMD_PIPE
+  std::unique_ptr<class CmdPipe> cmd_pipe = nullptr;  // Test harness builds only.
+#endif
 
  private:
   void AddCommands();  // Registers module dependent chat commands.
