@@ -393,6 +393,14 @@ void NamedPipe::main_loop() {
           player_data["pet_heading"] = pet->Heading;
         }
       }
+      // Radii of the rings /map ring draws around the player, in game units, so that an external map can draw
+      // the same rings. Zero radii (heading line only) are skipped, and the key is omitted when no ring is on.
+      if (const auto &zone_map = ZealService::get_instance()->zone_map) {
+        nlohmann::json rings = nlohmann::json::array();
+        for (int radius : zone_map->get_ring_radii())
+          if (radius > 0) rings.push_back(radius);
+        if (!rings.empty()) player_data["map_rings"] = rings;
+      }
       // nlohmann::json data = { {"zone", Zeal::Game::get_self()->ZoneId}, {"location",
       // Zeal::Game::get_self()->Position.toJson() }, {"heading", Zeal::Game::get_self()->Heading}, {"autoattack",
       // (bool)(*(BYTE*)0x7f6ffe)} };
