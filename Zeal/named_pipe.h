@@ -11,7 +11,13 @@
 #include "json.hpp"
 #include "zeal_settings.h"
 
-enum struct pipe_data_type { log, label, gauge, player, custom, raid, group, death, item, spell, consider };
+enum struct pipe_data_type {
+  log, label, gauge, player, custom, raid, group, death, item, spell, consider
+#ifdef ZEAL_CMD_PIPE
+  ,
+  command_result = 14  // Harness build only: reply to a command sent on the command pipe. 14 follows cast = 12, aa = 13.
+#endif
+};
 
 struct pipe_data {
   pipe_data_type type;
