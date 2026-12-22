@@ -2,14 +2,6 @@
 
 Summarizes notable changes to Zeal
 
-## [Unreleased]
-
-### New features
-
-* Added `/pipeaa` (and a "Pipe AA" options checkbox), off by default
-  - Sends the player's own trained AA ranks over the pipe as an `aa`
-    message (type 13), at most every 5 seconds and only on change
-
 ## [1.5.2] - 2026/11/25
 
 ### New features
