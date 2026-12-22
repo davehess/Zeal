@@ -2,13 +2,6 @@
 
 Summarizes notable changes to Zeal
 
-## [Unreleased]
-
-### New features
-
-* Zeal pipe: the `player` message (type 3) now carries `run_speed`, your current
-  movement speed as the same percentage the map's speed text shows
-
 ## [1.5.2] - 2026/11/25
 
 ### New features
