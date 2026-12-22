@@ -1,6 +1,6 @@
 # Add opt-in `/pipeaa`: the player's own AA ranks on the named pipe
 
-Branch: `pr/pipe-aa` (2 commits on upstream `e0063d2`).
+Branch: `pr/pipe-aa` (3 commits on upstream `e0063d2`).
 
 ## What and why
 With `/pipeaa on`, the pipe sends an `aa` message (type 13) listing the player's own trained AAs and ranks, as the AA window
@@ -13,7 +13,7 @@ without the player opening the window. Off by default.
   "Pipe AA" checkbox on the General tab.
 - **Cost when off:** `write_aa()` returns on its first line; with it on, one 226-entry read every 5 s and only while a pipe
   client is connected. No files.
-- **Self-contained:** `named_pipe.cpp`/`.h`, `ui_options.cpp`, the two `EQUI_Tab_General.xml` files, README and CHANGELOG.
+- **Self-contained:** `named_pipe.cpp`/`.h`, `ui_options.cpp`, the two `EQUI_Tab_General.xml` files and the README.
 - **No automation of game actions:** read-only.
 - **Nothing beyond what the client shows:** the player's own trained ranks and the AA window's own labels. Reuse timers
   are not included.

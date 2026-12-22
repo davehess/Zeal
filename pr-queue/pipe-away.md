@@ -1,6 +1,6 @@
 # Add opt-in `/pipeaway`: mark out-of-zone group and raid members on the pipe
 
-Branch: `pr/pipe-away` (1 commit on upstream `e0063d2`).
+Branch: `pr/pipe-away` (2 commits on upstream `e0063d2`).
 
 ## What and why
 The pipe's `group` message leaves out a member who is not in the zone, so a consumer cannot tell a member who zoned from
@@ -11,7 +11,7 @@ and `raid` entry carries `in_zone`. With it off the output is exactly what it is
 - **Opt-in, off by default:** `ZealSetting<bool> pipe_away = {false, "Zeal", "PipeAway", false};`. Also a "Pipe out-of-zone"
   checkbox on the General tab.
 - **Cost when off:** one boolean test in the loops that already build the `group` and `raid` messages. No files.
-- **Self-contained:** `named_pipe.cpp`/`.h`, `ui_options.cpp`, the two `EQUI_Tab_General.xml` files, README and CHANGELOG.
+- **Self-contained:** `named_pipe.cpp`/`.h`, `ui_options.cpp`, the two `EQUI_Tab_General.xml` files and the README.
 - **No automation of game actions:** read-only.
 - **Nothing beyond what the client shows:** group and raid windows already list these members; the entry carries only
   the name and the in-zone flag.

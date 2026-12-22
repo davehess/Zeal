@@ -1,6 +1,6 @@
 # Add `run_speed` to the pipe's player message (with `/pipeverbose on`)
 
-Branch: `pr/pipe-run-speed` (2 commits on upstream `e0063d2`).
+Branch: `pr/pipe-run-speed` (3 commits on upstream `e0063d2`).
 
 ## What and why
 The map's "Add speed text" option already shows the player's movement speed as a percentage. This adds the same number to
@@ -10,7 +10,7 @@ fall off) without reading the map text. It is sent only while `/pipeverbose` is 
 ## How it meets the conditions
 - **Opt-in, off by default:** rides the existing `/pipeverbose` setting (`PipeVerbose`, default off). No new setting.
 - **Cost when off:** nothing runs; the field is inside the existing `if (pipe_verbose.get())` branch. No files.
-- **Self-contained:** `named_pipe.cpp` (8 lines), README and CHANGELOG.
+- **Self-contained:** `named_pipe.cpp` (8 lines), README.
 - **No automation of game actions:** read-only.
 - **Nothing beyond what the client shows:** the same value, rounded the same way, as the map's speed text (the mount's
   speed while riding, relative to the 0.7 base run speed).

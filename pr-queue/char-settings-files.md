@@ -33,4 +33,5 @@ the pet-taunt-off branch (or any other per-character setting) on top.
 | 3 | Character A sets a per-character option; character B turns charfile on and reads it | A's file holds the key; B reports the default; shared `zeal.ini` has no key for it | PASSED (C1, round 2: `AutoPetTauntOff=TRUE` only in A's file, B reads OFF) |
 | 4 | Shared settings (e.g. hide corpses) while on | Still written to `zeal.ini` | Observed in C1 (round 1: they landed in the shared `[Zeal]` section); that is the documented behaviour, not a separate pass |
 | 5 | `/zeal charfile off` after use | Reads and writes return to `zeal.ini`; the character file is kept | UNTESTED |
+| 5b | `/zeal charfile on` from a second test client | `<Name>_zeal.ini` holds only the per-character key; `zeal.ini` unchanged | PASSED (C1) |
 | 6 | Copy `<Name>_zeal.ini` to another machine | Settings follow the character | UNTESTED |

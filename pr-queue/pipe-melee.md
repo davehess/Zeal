@@ -1,6 +1,6 @@
 # Add opt-in `/pipemelee`: melee hits and misses and skill presses on the named pipe
 
-Branch: `pr/pipe-melee` (8 commits on upstream `e0063d2`).
+Branch: `pr/pipe-melee` (9 commits on upstream `e0063d2`).
 
 ## What and why
 With `/pipemelee on`, the named pipe carries a `melee` message (type 11) for:
@@ -43,14 +43,14 @@ Compile check: see QUEUE.md (fork CI).
 |---|---|---|---|
 | 1 | `/pipemelee` (bare) | "pipe melee is now on"; `PipeMelee=TRUE` in `zeal.ini` | PASSED (P1, round 1) |
 | 2 | Stand next to a training dummy for 30 s with it on, then `/pipemelee off` for 15 s | On: type 11 for every hit and miss on the player, `direction":"in"`, with `result` hit/miss/dodge. Off: none | PASSED (P1, round 2: 29 messages in 30 s, 20 hit, 8 miss, 1 dodge; 0 with it off while the chat showed 16 lines) |
-| 3 | Melee-class character attacks a mob | Type 11 `event":"damage"`, `direction":"out"`, the hand named, misses included | UNTESTED |
-| 4 | Dual wield: off-hand swings | `hand":"secondary"` | UNTESTED |
-| 5 | Monk uses flying kick, then eagle strike, on a mob | One `event":"press"` per use, then one `damage` message each with `special` set and `pressed":true` | UNTESTED |
-| 6 | Monk with Technique of Master Wu (rank 5 forces an extra) uses specials | Extra special messages right after the pressed one, `pressed":false`, no press before them | UNTESTED |
-| 7 | Monk feign death; non-rogue hide; non-rogue sneak | One `press` message each with `skill` set, even when nothing shows in chat | UNTESTED |
+| 3 | Melee-class character attacks a mob | Type 11 `event":"damage"`, `direction":"out"`, the hand named, misses included | PASSED (P1, second test client: matched the chat) |
+| 4 | Dual wield: off-hand swings | `hand":"secondary"` | PASSED (P1: a club in the off hand, with its damage and delay) |
+| 5 | Monk uses flying kick, round kick, tiger claw and eagle strike | One `event":"press"` per use, then one `damage` message each with `special` naming the skill pressed and `pressed":true` | Eagle strike PASSED (10 of 10). The other three FAILED, because the server folds them into shared damage types; fixed in the newest commit, RETEST NEEDED |
+| 6 | Monk with Technique of Master Wu (rank 5 forces an extra) uses specials | Extra special messages right after the pressed one, `pressed":false`, no press before them | PASSED (P8) |
+| 7 | Monk feign death; non-rogue hide; non-rogue sneak | One `press` message each with `skill` set, even when nothing shows in chat | Feign death and mend PASSED (P9); hide and sneak UNTESTED |
 | 8 | Taunt and kick with a target | `press` carries `target_id` and `target` | UNTESTED |
 | 9 | Options window checkbox matches `/pipemelee` and prints the same chat line | Same state both ways | UNTESTED |
-| 10 | `/pipemelee off`, use skills and fight for 30 s | No type 11 messages | UNTESTED |
+| 10 | `/pipemelee off`, use skills and fight | No type 11 messages | PASSED (P10: 73 s, 2,125 other messages, no type 11) |
 
 Known limits: with "my misses" hidden in the chat filters the server sends no miss packets, so misses are then absent.
 A press is the request the client sent; the server may still refuse it (a skill not ready yet), so a press is not a

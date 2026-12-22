@@ -1,6 +1,6 @@
 # Send the target's target (as `/assistbar` shows it) in the pipe's player message
 
-Branch: `pr/pipe-target-of-target` (2 commits on upstream `e0063d2`).
+Branch: `pr/pipe-target-of-target` (3 commits on upstream `e0063d2`).
 
 ## What and why
 The assist bar already works out and shows who the player's target is attacking ("ToT:"). This puts that same answer in the
@@ -12,7 +12,7 @@ while the bar is on in assist mode and has a current answer.
 - **Opt-in, off by default:** follows `/assistbar`, which is off by default; no new setting. With the bar off or in defend
   mode the fields are absent and the message is unchanged.
 - **Cost when off:** `GetTargetOfTarget()` returns on its first line when the bar is off or in defend mode. No files.
-- **Self-contained:** `assist_target.cpp`/`.h` (a const accessor, 13 lines), `named_pipe.cpp` (9 lines), README, CHANGELOG.
+- **Self-contained:** `assist_target.cpp`/`.h` (a const accessor, 13 lines), `named_pipe.cpp` (9 lines), README.
 - **No automation of game actions:** the accessor sends nothing and changes no state.
 - **Nothing beyond what the client shows:** exactly the bar's own "ToT:" answer.
 

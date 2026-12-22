@@ -1,19 +1,20 @@
 # Add opt-in `/hidecorpse auto`: keep a corpse-hiding mode across zones and logins
 
-Branch: `pr/hidecorpse-persist` (5 commits on upstream `e0063d2`).
+Branch: `pr/hidecorpse-persist` (9 commits on upstream `e0063d2`).
 
 ## What and why
 The game's `/hidecorpses` mode is forgotten when you zone or camp, so players re-type it constantly. `/hidecorpse auto <mode>`
 saves a mode and re-applies it after each zone-in and as things die. Modes: `players` (other players' corpses only; never
-yours or your group's), `allbutgroup` (everyone's and mobs', except yours and your group's), `all` (every corpse including
-yours) and `npc` (mob corpses only). Off by default.
+yours, your group's or your raid's), `allbutgroup` (everyone's and mobs', except yours and your group's), `all` (every corpse including
+yours) and `npc` (mob corpses only). Every mode pauses while you are in a raid and brings back what it hid.
+Off by default.
 
 ## How it meets the conditions
 - **Opt-in, off by default:** `ZealSetting<int> setting_hide_corpse_auto = {0, "Zeal", "HideCorpseAuto", false};`. `zeal.ini`
   is only written when the player turns a mode on. Also a "Hide corpses" combobox on the General tab.
 - **Cost when off:** the zone-in hook and the death-packet callback each return on a single integer compare; no passes are
-  scheduled, no files are written. When on, a pass at 3, 8 and 15 s after each zone-in and one entity-list walk per death.
-- **Self-contained:** `looting.cpp`/`.h`, `ui_options.cpp`, the two `EQUI_Tab_General.xml` files, README and CHANGELOG. Builds
+  scheduled, no files are written. When on, a pass at 3, 8, 15 and 30 s after each zone-in and one entity-list walk per death.
+- **Self-contained:** `looting.cpp`/`.h`, `ui_options.cpp`, the two `EQUI_Tab_General.xml` files and the README. Builds
   on the existing `/hidecorpse` command.
 - **No automation of game actions:** it only sets the client's own display flag on corpses (the same thing `/hidecorpses`
   does by hand); it sends nothing to the server and does not loot, target or move anything.
@@ -44,6 +45,7 @@ HC3 and HC10, round 1 for the rest).
 | 8 | Camp to character select and back | Within 15 s: "Hide corpses (auto npc) is on: /hidecorpse auto off to stop." and corpses hidden | PASSED (HC4). A full EverQuest restart UNTESTED |
 | 9 | A mob dies near you in `npc` mode / in `players` mode | Corpse hidden within about 3 s / stays visible | PASSED (HC5: gone by +2.8 s; stayed visible at +10 s) |
 | 10 | `/hidecorpse showlast` after auto hid one | The corpse comes back and stays | PASSED (HC10, round 2; it prints no chat line). Re-hiding at the next zone-in UNTESTED |
-| 11 | `players` mode: a player outside the group dies; a groupmate dies | Outsider's corpse hides in about a second; groupmate's stays | UNTESTED: needs real player deaths (HC player corpses; test deaths froze clients about 1 in 6) |
-| 12 | Options window combobox matches the command | Same mode and chat line | UNTESTED: in-game clicks could not be driven (HC9) |
+| 11 | `players` mode: a player outside the group dies; a groupmate dies | Outsider's corpse hides in about a second; groupmate's stays | Own-corpse and count cases PASSED (second test client, two deaths, no freeze); an outsider's and a groupmate's death UNTESTED |
+| 12 | Options window combobox matches the command | Same mode and chat line | FAILED on the 2026-12-15 build (always showed "All but group"); fixed 2026-12-17, RETEST NEEDED, including that its list no longer covers a label |
 | 13 | Frame rate in `all` beside many corpses vs. official Zeal | No visible difference | UNTESTED: no frame counter (HC11) |
+| 14 | Join a raid with a mode on, then leave it | Hidden corpses come back with one chat line; hiding resumes after leaving | UNTESTED (added 2026-12-19) |

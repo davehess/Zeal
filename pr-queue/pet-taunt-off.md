@@ -1,3 +1,5 @@
+> **Not for posting (recommended).** It sends pet commands for the player. It stays in the fork build.
+
 # Add opt-in `/petauto`: standing orders for a new pet (taunt off, hold, dismiss a familiar)
 
 Branch: `pr/pet-taunt-off` (7 commits on upstream `e0063d2`). **Open question for the maintainer: see the automation line below. The branch name predates the scope; it started as taunt-off only.**

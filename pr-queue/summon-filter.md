@@ -1,3 +1,7 @@
+> **Not for posting (recommended).** It destroys or bags an item without a click, which goes against "no automation of game actions".
+> `/keepsize` was split out on 2026-12-15 and has its own branch and body (`keepsize.md`); text about it below is history.
+> The filter stays in the fork build.
+
 # Add opt-in `/summonfilter` and `/keepsize`
 
 Branch: `pr/summon-filter` (3 commits on upstream `e0063d2`). **Open question for the maintainer: see the automation line below.**
