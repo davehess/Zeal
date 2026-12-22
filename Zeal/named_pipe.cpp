@@ -681,7 +681,7 @@ void NamedPipe::snapshot_announce(const std::string &path, size_t bytes) {
   snapshot_announced = true;
   const double per_hour = 3600000.0 / (pipe_file_fast.get() ? 250.0 : 1000.0);
   const double mb = bytes * per_hour / 1000000.0;
-  Zeal::Game::print_chat("Pipe file on: Logs/%s, about %.0f MB an hour at most, kept in memory where Windows allows.",
+  Zeal::Game::print_chat("Pipe file on: Logs/%s, about %.0f MB an hour at its size now (more in a raid), in memory where Windows allows.",
                          std::filesystem::path(path).filename().string().c_str(), mb < 1.0 ? 1.0 : mb);
   char full[MAX_PATH] = {};
   bool known = false, spinning = false;
@@ -777,7 +777,7 @@ void NamedPipe::snapshot_write() {
       if (!snapshot_no_logs_announced) {
         snapshot_no_logs_announced = true;
         Zeal::Game::print_chat(
-            "Pipe file: no Logs folder yet. Turn on /log once (or create the Logs folder) and it starts writing.");
+            "Pipe file: no Logs folder yet. Create one in the EverQuest folder and it starts writing.");
       }
       return;
     }

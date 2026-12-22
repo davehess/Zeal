@@ -1027,15 +1027,15 @@ A web page cannot open a named pipe, but Chrome and Edge can read a folder the p
 pipe already sends into one file, `<EverQuest folder>/Logs/zeal_live_<CharacterName>.json`, so a page needs no
 helper program. It is off by default; while off Zeal builds and writes nothing and creates no file. The `Logs`
 folder must already exist (Zeal creates nothing else): without it Zeal prints "Pipe file: no Logs folder yet"
-once per turn-on and starts writing as soon as the folder exists (turn on `/log` once, or create the folder).
+once per turn-on and starts writing as soon as the folder exists.
 `/pipefile off` deletes the file.
 
 - Written once a second (`/pipefile fast`: every 250 ms), and only when something changed. A failed write is not
   retried for 10 seconds.
 - Disk wear: the file is opened once, created with the temporary attribute and rewritten in place without a
   flush, which asks Windows to keep it in its memory cache rather than write it to the drive. That is a request,
-  not a guarantee: under memory pressure Windows still writes it out. Turning it on prints an estimate of the most
-  it could write in an hour, and a warning if the EverQuest folder is on a hard disk drive, where constant writes
+  not a guarantee: under memory pressure Windows still writes it out. Turning it on prints an estimate for an
+  hour at the file's size at that moment (it grows with a raid and with nearby spawns), and a warning if the EverQuest folder is on a hard disk drive, where constant writes
   can cause stutter.
 - Because the file is rewritten in place, a reader can occasionally catch it half-written; read it again. `seq`
   goes up by one per write.
