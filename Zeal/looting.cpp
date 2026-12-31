@@ -176,8 +176,8 @@ static void hide_npc_corpses() {
 namespace {
 // Modes: players = other players' corpses (never yours, your group's, your raid's or any mob's); allbutgroup = every
 // corpse but yours and your group's (mobs included, raid not exempt, like the client's own allbutgroup);
-// all = every corpse, yours included; npc = mobs only. Zeal hides them itself with the flags the client's own
-// /hidecorpses sets (IsInvisible, see game_structures.h), so nothing depends on the client remembering a mode.
+// all = every corpse but yours, like the client's own all; npc = mobs only. Zeal hides them itself with the flags the
+// client's own /hidecorpses sets (IsInvisible, see game_structures.h), so nothing depends on the client remembering a mode.
 constexpr int kAutoOff = 0, kAutoAll = 1, kAutoAllButGroup = 2, kAutoNpc = 3, kAutoPlayers = 4;
 // Corpses keep arriving for a while after zone-in; the 30 s pass covers a slow load (a busy Plane of Knowledge).
 constexpr int kAutoZonePassesMs[] = {3000, 8000, 15000, 30000};
@@ -194,12 +194,18 @@ const char *auto_mode_name(int mode) {
   }
 }
 
-// True for your own corpse or a current group member's ("Name's corpse12" -> "Name"), and with include_raid a current
-// raid member's too (players mode: those are the corpses a raid drags and rezzes).
-bool is_own_or_group_corpse(const Zeal::GameStructures::Entity *corpse, bool include_raid) {
-  const std::string owner = Zeal::Game::strip_name(corpse->Name);
+// True for your own corpse ("Name's corpse12" -> "Name").
+bool is_own_corpse(const Zeal::GameStructures::Entity *corpse) {
   const auto *self = Zeal::Game::get_self();
-  if (self && owner == Zeal::Game::strip_name(self->Name)) return true;
+  if (!self) return false;
+  const std::string owner = Zeal::Game::strip_name(corpse->Name);
+  return owner == Zeal::Game::strip_name(self->Name);
+}
+
+// True for a current group member's corpse, and with include_raid a current raid member's too (players mode: those are
+// the corpses a raid drags and rezzes).
+bool is_group_corpse(const Zeal::GameStructures::Entity *corpse, bool include_raid) {
+  const std::string owner = Zeal::Game::strip_name(corpse->Name);
   if (Zeal::Game::GroupInfo->is_in_group())
     for (int i = 0; i < GAME_NUM_GROUP_MEMBERS; i++)
       if (Zeal::Game::GroupInfo->IsValidList[i] && owner == Zeal::Game::GroupInfo->Names[i]) return true;
@@ -218,7 +224,8 @@ bool auto_hide_corpse(Zeal::GameStructures::Entity *corpse, int mode) {
   const bool is_npc = corpse->Type == Zeal::GameEnums::NPCCorpse;
   if (!is_npc && corpse->Type != Zeal::GameEnums::PlayerCorpse) return false;
   if (is_npc ? mode == kAutoPlayers : mode == kAutoNpc) return false;  // Mode does not cover this kind of corpse.
-  if (!is_npc && mode != kAutoAll && is_own_or_group_corpse(corpse, mode == kAutoPlayers)) return false;
+  if (!is_npc && is_own_corpse(corpse)) return false;  // No mode hides your own, like the client's /hidecorpses.
+  if (!is_npc && mode != kAutoAll && is_group_corpse(corpse, mode == kAutoPlayers)) return false;
   if (std::find(auto_hide_exempt_ids.begin(), auto_hide_exempt_ids.end(), corpse->SpawnId) != auto_hide_exempt_ids.end())
     return false;  // Brought back with /hidecorpse showlast.
   const bool newly_hidden = !corpse->ActorInfo->IsInvisible;
