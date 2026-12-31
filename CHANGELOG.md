@@ -2,15 +2,6 @@
 
 Summarizes notable changes to Zeal
 
-## [Unreleased]
-
-### New features
-
-* Added `/pipecasts` option (default off, also an options window checkbox)
-  - Sends a cast message (type 12) when another spawn begins casting, with the
-    caster's spawn id, name and type. Like the "begins to cast a spell" chat
-    message, it never carries the spell id, name or cast time.
-
 ## [1.5.2] - 2026/11/25
 
 ### New features
