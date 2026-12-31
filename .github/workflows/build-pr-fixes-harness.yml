@@ -1,0 +1,41 @@
+# Test harness build of the test-pr-fixes branch. PRIVATE TEST SERVERS ONLY, NOT FOR PROJECT QUARM.
+# Lives only on harness/test-pr-fixes. Makes no tag or release: the zip is an artifact of the run.
+name: Build test-pr-fixes harness
+
+on:
+  push:
+    branches: ['harness/test-pr-fixes']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compile with the command pipe
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build the Zeal solution
+        env:
+          CL: /DZEAL_CMD_PIPE
+        run: |
+          $short = $env:GITHUB_SHA.Substring(0, 7)
+          msbuild /m /p:Configuration=Release /p:Platform=x86 /p:zeal_build_version=testharness-pr-fixes-$short /p:LanguageStandard=stdcpp20 ./Zeal.sln /p:ExportHeader="" /p:ScanDependencies=""
+
+      - name: Zip the build
+        shell: pwsh
+        run: |
+          7z a -tzip zeal_test-pr-fixes-harness.zip ./Release/Zeal.asi ./Release/Zeal.pdb ./Zeal/uifiles README.md LICENSE HARNESS_README.md
+          7z rn zeal_test-pr-fixes-harness.zip README.md Zeal_README.md
+
+      - name: Keep the zip on the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeal_test-pr-fixes-harness
+          path: zeal_test-pr-fixes-harness.zip
+          if-no-files-found: error
