@@ -1,6 +1,6 @@
-# Upstream PR queue for CoastalRedwood/Zeal (updated 2026-12-22; nothing posted upstream)
+# Upstream PR queue for CoastalRedwood/Zeal (updated 2026-12-31; nothing posted upstream)
 
-Base for every branch: `upstream/main` = `e0063d2`, still the newest commit on 2026-12-22, so no rebase is owed. Branches live on the fork
+Base for every branch: `upstream/main` = `e0063d2`, still the newest commit on 2026-12-31, so no rebase is owed. Branches live on the fork
 as `pr/<name>`; the PR text is `<name>.md` in this folder. The compile check is `ci/pr-<name>` (Release x86, C++20).
 
 | Order | Branch | Tip | Commits | Compile run | State |
@@ -9,20 +9,28 @@ as `pr/<name>`; the PR text is `<name>.md` in this folder. The compile check is 
 | 2 | `pr/pipe-run-speed` | 9ed146c | 3 | 49583520573 | **Ready** |
 | 3 | `pr/pipe-target-of-target` | b6cd7fa | 3 | 49583603151 | **Ready** |
 | 4 | `pr/keepsize` | a631a10 | 1 | 49595471461 | **Ready** |
-| 5 | `pr/pipe-casts` | 4b4c3e2 | 3 | 49583472961 | **Ready** |
+| 5 | `pr/pipe-casts` | abcc5aa | 4 | 52991959258 | Needs retest: ordinary casts, fishing, dragon breath |
 | 6 | `pr/pipe-away` | 5618d3c | 2 | 49583495322 | **Ready** |
 | 7 | `pr/char-settings-files` | c115637 | 2 | 49584747611 | **Ready** |
 | 8 | `pr/keep-last-charge` | de417cf | 7 | 49595210988 | **Ready** (trimmed to potions and expendables) |
 | 9 | `pr/pipe-map-ring` | 4cc61a6 | 1 | 50456655531 | Needs a first in-game test (2 minutes) |
 | 10 | `pr/map-ring-auto` | 657e1dc | 1 | 50456469137 | Needs a first in-game test (a tracking class) |
-| 11 | `pr/hidecorpse-persist` | 88d480f | 9 | 51144846088 | Needs retest: options dropdown, raid pause |
-| 12 | `pr/pipe-melee` | e90791a | 9 | 51144826080 | Needs retest: flying kick, round kick, tiger claw |
+| 11 | `pr/hidecorpse-persist` | 2e58e37 | 10 | 52991980805 | Needs retest: `all` keeps your own corpse, options dropdown, raid pause |
+| 12 | `pr/pipe-melee` | 744bff1 | 10 | 52991969351 | Needs retest: rune, damage shield, flying kick, round kick, tiger claw |
 | 13 | `pr/pipe-aa` | aedeae5 | 3 | 49583580623 | Needs test: AA ids 94 and 192, off switch |
 | 14 | `pr/pipe-file` | 77e51d2 | 6 | 51144835335 | Built and measured. Post last: about 250 MB an hour in `fast` is the likeliest objection |
 | - | `pr/summon-filter` | b84e326 | 4 | 49595706483 | Keep on the fork: acts without a click |
 | - | `pr/pet-taunt-off` | 9710f51 | 8 | 50497765118 | Keep on the fork: sends pet commands |
 
-Compile runs for 2, 3, 5, 6 and 13 are from before their last commit, which only removes a `CHANGELOG.md` edit.
+Compile runs for 2, 3, 6 and 13 are from before their last commit, which only removes a `CHANGELOG.md` edit.
+
+## Changed on 2026-12-31
+- `pipe-casts`: no message for a fishing line, a dragon breath effect or an invalid spell; the text no longer claims an exact match
+  with the chat line. **Back from Ready to retest.**
+- `pipe-melee`: blows a rune takes are reported as `absorbed`; damage shields, falling, drowning and traps are no longer reported.
+- `hidecorpse-persist`: `all` leaves your own corpse visible.
+- Test build of the three together: branch `test-pr-fixes`, built with the command pipe on `harness/test-pr-fixes` (the zip is an
+  artifact of the run, private test servers only). Not for posting.
 
 ## Changed on 2026-12-22
 - `pipe-melee`: brought over the fix for flying kick, round kick, tiger claw and Instill Doubt, which was only on `feat/pipe-melee`.
@@ -39,4 +47,4 @@ Compile runs for 2, 3, 5, 6 and 13 are from before their last commit, which only
 3. The options-window checkboxes have been clicked on none of these branches. The PR texts say so.
 
 ## Tests owed (private test server)
-- `pipe-melee` row 5, `hidecorpse-persist` rows 12 and 14, `pipe-map-ring` and `map-ring-auto` all rows, `pipe-aa` rows 3 and 4.
+- `pipe-casts` rows 3b and 3c, `pipe-melee` rows 5, 8b and 8c, `hidecorpse-persist` rows 2, 11b, 12 and 14, `pipe-map-ring` and `map-ring-auto` all rows, `pipe-aa` rows 3 and 4.

@@ -1,12 +1,12 @@
 # Add opt-in `/hidecorpse auto`: keep a corpse-hiding mode across zones and logins
 
-Branch: `pr/hidecorpse-persist` (9 commits on upstream `e0063d2`).
+Branch: `pr/hidecorpse-persist` (10 commits on upstream `e0063d2`).
 
 ## What and why
 The game's `/hidecorpses` mode is forgotten when you zone or camp, so players re-type it constantly. `/hidecorpse auto <mode>`
 saves a mode and re-applies it after each zone-in and as things die. Modes: `players` (other players' corpses only; never
-yours, your group's or your raid's), `allbutgroup` (everyone's and mobs', except yours and your group's), `all` (every corpse including
-yours) and `npc` (mob corpses only). Every mode pauses while you are in a raid and brings back what it hid.
+yours, your group's or your raid's), `allbutgroup` (everyone's and mobs', except yours and your group's), `all` (every corpse but yours,
+like the game's own `/hidecorpses all`) and `npc` (mob corpses only). Every mode pauses while you are in a raid and brings back what it hid.
 Off by default.
 
 ## How it meets the conditions
@@ -36,7 +36,7 @@ HC3 and HC10, round 1 for the rest).
 | # | Steps | Expected | Result |
 |---|---|---|---|
 | 1 | Fresh install: `/hidecorpse auto` | Prints `off`; corpses look as before | PASSED (HC1) |
-| 2 | `/hidecorpse auto npc`, `players`, `all`, `allbutgroup` with 4 mob corpses and 10 player corpses nearby | Count lines `npc (4 hidden now; kept across zones and logins)`, `players (9...)`, `all (14...)`, `allbutgroup (13...)`; all = npc + players + own, allbutgroup = all - 1 | PASSED (HC2; counts matched the database) |
+| 2 | `/hidecorpse auto npc`, `players`, `all`, `allbutgroup` with 4 mob corpses and 10 player corpses nearby | Count lines `npc (4 hidden now; kept across zones and logins)`, `players (9...)`, `all (14...)`, `allbutgroup (13...)`; all = npc + players + own, allbutgroup = all - 1 | PASSED (HC2; counts matched the database), before `all` stopped hiding your own. Now `all` = npc + players' (13 here, the same as `allbutgroup` with no group): RETEST NEEDED |
 | 3 | Look at the corpses in each mode | `players`: mob corpses stay; `all`, `allbutgroup`, `npc`: mob corpses gone; `off` + `/hidecorpses none`: back | PASSED (HC visual) |
 | 4 | `hidebutgroup`, `butgroup`, `pc`, `banana` | First three map to `allbutgroup`/`allbutgroup`/`players`; `banana` prints "Not a mode: banana", mode stays off | PASSED (HC6) |
 | 5 | Mode on: `zeal.ini` | `HideCorpseAuto=3` for `npc` | PASSED (HC ini) |
@@ -46,6 +46,7 @@ HC3 and HC10, round 1 for the rest).
 | 9 | A mob dies near you in `npc` mode / in `players` mode | Corpse hidden within about 3 s / stays visible | PASSED (HC5: gone by +2.8 s; stayed visible at +10 s) |
 | 10 | `/hidecorpse showlast` after auto hid one | The corpse comes back and stays | PASSED (HC10, round 2; it prints no chat line). Re-hiding at the next zone-in UNTESTED |
 | 11 | `players` mode: a player outside the group dies; a groupmate dies | Outsider's corpse hides in about a second; groupmate's stays | Own-corpse and count cases PASSED (second test client, two deaths, no freeze); an outsider's and a groupmate's death UNTESTED |
+| 11b | Mode `all` with your own corpse nearby | Yours stays visible, others hide | UNTESTED (added 2026-12-31) |
 | 12 | Options window combobox matches the command | Same mode and chat line | FAILED on the 2026-12-15 build (always showed "All but group"); fixed 2026-12-17, RETEST NEEDED, including that its list no longer covers a label |
 | 13 | Frame rate in `all` beside many corpses vs. official Zeal | No visible difference | UNTESTED: no frame counter (HC11) |
 | 14 | Join a raid with a mode on, then leave it | Hidden corpses come back with one chat line; hiding resumes after leaving | UNTESTED (added 2026-12-19) |

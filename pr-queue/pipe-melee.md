@@ -1,11 +1,12 @@
 # Add opt-in `/pipemelee`: melee hits and misses and skill presses on the named pipe
 
-Branch: `pr/pipe-melee` (9 commits on upstream `e0063d2`).
+Branch: `pr/pipe-melee` (10 commits on upstream `e0063d2`).
 
 ## What and why
 With `/pipemelee on`, the named pipe carries a `melee` message (type 11) for:
 - each melee swing the player makes, and each melee hit or miss on the player (`event: "damage"`): attacker, target,
-  damage, skill type, a result word (hit, miss, block, parry, riposte, dodge, invulnerable) and which hand swung.
+  damage, skill type, a result word (hit, miss, block, parry, riposte, dodge, invulnerable, absorbed) and which hand swung.
+  Spells, damage shields, falling, drowning and traps are left out.
   Special attacks (kick, flying kick, backstab, bash and the rest) are named by skill and carry `pressed`: true when
   they follow the player's own press of that skill, false when the server added them (Technique of Master Wu extra
   attacks, a riposte kick);
@@ -49,6 +50,8 @@ Compile check: see QUEUE.md (fork CI).
 | 6 | Monk with Technique of Master Wu (rank 5 forces an extra) uses specials | Extra special messages right after the pressed one, `pressed":false`, no press before them | PASSED (P8) |
 | 7 | Monk feign death; non-rogue hide; non-rogue sneak | One `press` message each with `skill` set, even when nothing shows in chat | Feign death and mend PASSED (P9); hide and sneak UNTESTED |
 | 8 | Taunt and kick with a target | `press` carries `target_id` and `target` | UNTESTED |
+| 8b | Hit a mob that has a damage shield | Type 11 for the swings only, none for the shield's damage | UNTESTED (added 2026-12-31) |
+| 8c | A mob hits the player through a rune | `result":"absorbed"` for each blow the rune takes | UNTESTED (added 2026-12-31) |
 | 9 | Options window checkbox matches `/pipemelee` and prints the same chat line | Same state both ways | UNTESTED |
 | 10 | `/pipemelee off`, use skills and fight | No type 11 messages | PASSED (P10: 73 s, 2,125 other messages, no type 11) |
 

@@ -1,11 +1,10 @@
 # Add opt-in `/pipecasts`: who began casting, on the named pipe
 
-Branch: `pr/pipe-casts` (3 commits on upstream `e0063d2`).
+Branch: `pr/pipe-casts` (4 commits on upstream `e0063d2`).
 
 ## What and why
 With `/pipecasts on`, the pipe sends a `cast` message (type 12) each time another spawn begins casting: the caster's
-spawn id, name and type. It is the same event as the client's "<name> begins to cast a spell." chat line, and like that
-line it never says which spell. Overlays can use it to flash a "caster" cue without reading the log. Off by default.
+spawn id, name and type. Like the client's "<name> begins to cast a spell." chat line, it never says which spell. Overlays can use it to flash a "caster" cue without reading the log. Off by default.
 
 ## How it meets the conditions
 - **Opt-in, off by default:** `ZealSetting<bool> pipe_casts = {false, "Zeal", "PipeCasts", false};`. Also a "Pipe casts"
@@ -13,7 +12,9 @@ line it never says which spell. Overlays can use it to flash a "caster" cue with
 - **Cost when off:** the packet callback returns on its first line (`if (!pipe_casts.get()) return false;`). No files.
 - **Self-contained:** `named_pipe.cpp`/`.h`, `ui_options.cpp`, the two `EQUI_Tab_General.xml` files and the README.
 - **No automation of game actions:** read-only.
-- **Nothing beyond what the client shows:** no spell id, name or cast time is sent. A caster the player cannot see or
+- **Who, never what:** no spell id, name or cast time is sent. Nothing is sent where the client shows no casting
+  message (a fishing line's splash, a dragon breath effect, an invalid spell). Two differences from the chat: a bard is
+  reported although chat prints the song's own text, and the spell chat filters do not apply. A caster the player cannot see or
   target (invisible without see invisible, untargetable, or a hidden model) is skipped, using the client's own
   `is_targetable` test. The player's own casts are not sent.
 
@@ -30,4 +31,6 @@ Compile check: PASSED (fork CI, see QUEUE.md).
 | 2 | `/pipecasts off`; two casts over 15 s | Chat shows 2 casts; 0 type 12 messages; back on afterwards | PASSED (P2) |
 | 2b | Casts on, then off, from a second test client | Four messages for four casts; none for three | PASSED (P2) |
 | 3 | An invisible caster (no see invisible) | No type 12 message | UNTESTED: needs an invisible NPC caster; covered by the `is_targetable` check only |
+| 3b | Another player fishes; an NPC uses a dragon breath | No type 12 message for either | UNTESTED (added 2026-12-31) |
+| 3c | An ordinary caster, after this change | One type 12 message per cast, as in row 1 | RETEST NEEDED |
 | 4 | Options window checkbox matches the command | Same state and chat line | UNTESTED: in-game clicks could not be driven (OPT) |
