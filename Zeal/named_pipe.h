@@ -11,7 +11,7 @@
 #include "json.hpp"
 #include "zeal_settings.h"
 
-enum struct pipe_data_type { log, label, gauge, player, custom, raid, group, death, item, spell, consider, melee };
+enum struct pipe_data_type { log, label, gauge, player, custom, raid, group, death, item, spell, consider, melee, cast };
 
 struct pipe_data {
   pipe_data_type type;
@@ -46,6 +46,9 @@ class NamedPipe {
   // The /pipemelee handler, also called by the options window. is_pipe_melee() is the saved setting.
   bool parse_pipemelee_command(const std::vector<std::string> &args);
   bool is_pipe_melee() const { return pipe_melee.get(); }
+  // The /pipecasts handler, also called by the options window. is_pipe_casts() is the saved setting.
+  bool parse_pipecasts_command(const std::vector<std::string> &args);
+  bool is_pipe_casts() const { return pipe_casts.get(); }
 
  private:
   // How long an auto consider's reply is still expected (and kept out of chat). Generous so a lagged
@@ -60,6 +63,7 @@ class NamedPipe {
   void note_animation(const Zeal::Packets::Animation_Struct &anim);
   void write_melee(const Zeal::Packets::Damage_Struct &dmg);
   void write_press(UINT opcode, const char *buffer, UINT len);
+  void write_cast(const Zeal::Packets::BeginCast_Struct &cast);
   void auto_consider();
   bool handle_consider(const Zeal::Packets::Consider_Struct &consider);
   void add_new_pipe_handle(const HANDLE &handle);
@@ -77,7 +81,8 @@ class NamedPipe {
   static constexpr int kPressSkills = 100;  // Above the highest skill id (Taunt, 73).
   ULONGLONG press_tick[kPressSkills] = {};  // indexed by the damage type the server sends back, not the skill id
   int press_skill[kPressSkills] = {};       // the skill pressed for that damage type (a flying kick, not a kick)
-  int last_target_id = 0;                             // Spawn id of the target at the last auto_consider() check.
+  ZealSetting<bool> pipe_casts = {false, "Zeal", "PipeCasts", false};  // Who began casting, default off.
+  int last_target_id = 0;                              // Spawn id of the target at the last auto_consider() check.
   // Spawn id -> request time of the consider auto_consider() sent and hasn't seen a reply to (one per spawn).
   std::unordered_map<int, ULONGLONG> auto_considers;
   bool end_thread = false;
