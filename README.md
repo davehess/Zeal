@@ -364,10 +364,12 @@ ___
 - `/pipemelee`
   - **Arguments:** `on`, `off`, or none to toggle
   - **Description:** sends one `melee` message (pipe type 11) for each of your own melee swings and each melee
-    attack on you (hits and misses, not spells, procs or damage over time), and one for each skill you use.
+    attack on you (hits and misses, not spells, procs, damage over time, damage shields, falling, drowning or
+    traps), and one for each skill you use.
     Default off. `event` is `damage` for a swing or attack, `press` for a skill use. Damage fields:
     `direction` (`out` or `in`), `source_id`, `target_id`, `source`, `target`, `skill_type` (the server skill id of
-    the swing), `damage`, `result` (`hit`, `miss`, `block`, `parry`, `riposte`, `dodge`, `invulnerable`), `miss`,
+    the swing), `damage`, `result` (`hit`, `miss`, `block`, `parry`, `riposte`, `dodge`, `invulnerable`,
+    `absorbed` for a blow a rune took), `miss`,
     `t` (client tick in ms) and `anim` (the animation id that matched, else null). Misses are absent if "my misses"
     is hidden in the chat filters, because the server then sends none.
     - `hand` is `primary` or `secondary` for your own weapon swings, never worked out from the damage type.

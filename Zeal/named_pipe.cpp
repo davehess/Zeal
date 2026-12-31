@@ -692,7 +692,9 @@ void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
   const bool outgoing = dmg.source == self->SpawnId;
   const bool incoming = !outgoing && dmg.target == self->SpawnId;
   if (!outgoing && !incoming) return;
-  if (dmg.spellid >= 0 || dmg.type == 231) return;      // Spell, proc or DoT damage (-1 means no spell).
+  if (dmg.spellid >= 0) return;                         // Spell, proc or DoT damage (-1 means no spell).
+  // 231 is spell damage; the types above it are damage shields, drowning, falling and traps. None is a melee swing.
+  if (static_cast<unsigned char>(dmg.type) >= 231) return;
 
   const char *result = "hit";
   if (dmg.damage <= 0) {
@@ -703,6 +705,7 @@ void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
       case -3: result = "riposte"; break;
       case -4: result = "dodge"; break;
       case -5: result = "invulnerable"; break;
+      case -6: result = "absorbed"; break;  // "Magical skin absorbs the blow" (a rune).
       default: return;  // Unknown code.
     }
   }
