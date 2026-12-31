@@ -594,12 +594,19 @@ void NamedPipe::write_consider(const Zeal::Packets::Consider_Struct &consider) {
   write(consider_data.dump(), pipe_data_type::consider);
 }
 
-// With /pipecasts on, sent when another spawn begins casting. It carries only what the client's own
-// "<name> begins to cast a spell." message shows: who is casting. The spell and cast time in the
-// packet are deliberately not sent.
+// With /pipecasts on, sent when another spawn begins casting. It says who is casting, like the
+// client's own "<name> begins to cast a spell." message. The spell and cast time in the packet are
+// deliberately not sent.
 void NamedPipe::write_cast(const Zeal::Packets::BeginCast_Struct &cast) {
   const auto *self = Zeal::Game::get_self();
   if (self && cast.caster_id == self->SpawnId) return;  // Own casts are already in the chat log.
+  // The client prints no casting message for these: spell id -1 is only the splash of a fishing line, an invalid id
+  // is ignored, and a dragon breath effect plays its animation silently.
+  const int spell_id = static_cast<short>(cast.spell_id);
+  if (!Zeal::Game::Spells::IsValidSpellIndex(spell_id)) return;
+  const auto *spell_mgr = Zeal::Game::get_spell_mgr();
+  const auto *spell = spell_mgr ? spell_mgr->Spells[spell_id] : nullptr;
+  if (!spell || (spell->SpellAffectIndex >= 0x3d && spell->SpellAffectIndex <= 0x40)) return;
   auto *ent = Zeal::Game::get_entity_by_id(static_cast<short>(cast.caster_id));
   if (!ent) return;  // Only spawns the client knows (and can name).
   // Knowing a spawn is not showing it: the client keeps invisible and untargetable spawns too. Use the

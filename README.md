@@ -1032,6 +1032,10 @@ who is casting and nothing about the spell: no spell id, name or cast time.
 - `caster_id` - the caster's spawn id, matching `target_id` and the roster `spawn_id`s
 - `caster_name`, `caster_type` - as for `target_name` and `target_type`
 - Your own casts are not sent, and nothing is sent for a caster the client does not know.
+- Nothing is sent where the client itself never shows a casting message: a fishing line's splash, a dragon
+  breath effect or an invalid spell.
+- Bards are included, although the client prints their song's own text instead. The chat filters for other
+  players' and NPCs' spells do not apply.
 - Nothing is sent for a caster you cannot see or target: invisible without see invisible, an
   untargetable spawn, or one whose model is hidden. This is the same test the client uses for targeting.
 
