@@ -369,6 +369,37 @@ ___
   - **Description:** while a pipe is connected, considers each new NPC target (however it was targeted) so
     that a `consider` message is sent without printing the consider message to chat.
 
+- `/pipemelee`
+  - **Arguments:** `on`, `off`, or none to toggle
+  - **Description:** sends one `melee` message (pipe type 11) for each of your own melee swings and each melee
+    attack on you (hits and misses, not spells, procs, damage over time, damage shields, falling, drowning or
+    traps), and one for each skill you use.
+    Default off. `event` is `damage` for a swing or attack, `press` for a skill use. Damage fields:
+    `direction` (`out` or `in`), `source_id`, `target_id`, `source`, `target`, `skill_type` (the server skill id of
+    the swing), `damage`, `result` (`hit`, `miss`, `block`, `parry`, `riposte`, `dodge`, `invulnerable`,
+    `absorbed` for a blow a rune took), `miss`,
+    `t` (client tick in ms) and `anim` (the animation id that matched, else null). Misses are absent if "my misses"
+    is hidden in the chat filters, because the server then sends none.
+    - `hand` is `primary` or `secondary` for your own weapon swings, never worked out from the damage type.
+      `hand_src` says how: `animation` (the server's swing animation arrived within 100 ms before the damage;
+      animation 6 is the off hand), `weapon` (no animation, and only one hand can be swinging), or `unknown`
+      (no animation and both hands could be swinging; `hand` is `unknown`). Incoming messages are `unknown`.
+    - A special attack (kick, round kick, flying kick, eagle strike, tiger claw, dragon punch / tail rake,
+      backstab, bash) has `hand` `none`, `hand_src` `skill` and `special` set to its name (else `special` is null).
+      `pressed` is true when it follows your own press of that skill and false when the server added it
+      (a Technique of Master Wu extra attack, a riposte kick); null when `special` is null.
+    - `weapon_id`, `weapon_dmg` and `weapon_delay` are the item id, damage and delay of the weapon in the
+      swinging hand, and null for an unknown hand, a special attack, bare hands or an incoming message.
+      The damage bonus the server adds is not known to the client.
+    - A `press` message is sent when you use a skill, whether or not anything shows in chat (a feign death, a
+      hide or sneak that fails, a taunt), so a skill's reuse timer can be followed from the moment it starts:
+      `skill` (`kick`, `round_kick`, `flying_kick`, `eagle_strike`, `tiger_claw`, `dragon_punch`, `backstab`,
+      `bash`, `throwing`, `feign_death`, `hide`, `sneak`, `taunt`, `mend`, `disarm`, `instill_doubt`, `begging`,
+      `pick_pockets`, `forage`, `sense_traps`, `disarm_traps`, `bind_wound`, `fishing`, `shield`, `discipline`;
+      null for another combat ability), `skill_type` (null for `shield` and `discipline`), `disc_id` (disciplines
+      only), `target_id` and `target` (null when the skill takes no target) and `t`. It is the request the client
+      sent, so it is sent even when the server then refuses it (a skill not ready yet).
+
 - `/playerclickthru`
   - **Arguments:** `on`, `off`
   - **Description:** Disables (on) left click targeting of other players (excludes self).

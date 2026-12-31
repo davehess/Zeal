@@ -1,5 +1,7 @@
 #include "named_pipe.h"
 
+#include <cstring>
+
 #include <Windows.h>
 #include <zone_map.h>
 
@@ -626,6 +628,239 @@ bool NamedPipe::handle_consider(const Zeal::Packets::Consider_Struct &consider) 
   return ours;
 }
 
+// Own melee swings and hits on us (/pipemelee). The damage packet carries no hand, so the server's animation packet that
+// precedes each swing is remembered: off hand swings always use animation 6 (dual wield) and main hand swings
+// use 1 kick, 2 piercing, 3 2H slash, 4 2H weapon, 5 1H weapon, 8 hand to hand, 11 round kick.
+// Note: with "my misses" hidden in the player's chat filters the server sends no miss packets at all
+// (server attack.cpp), so misses are then absent from the pipe; nothing can be done about that client side.
+void NamedPipe::note_animation(const Zeal::Packets::Animation_Struct &anim) {
+  const auto *self = Zeal::Game::get_self();
+  if (!self || anim.spawnid != self->SpawnId) return;
+  switch (anim.action) {
+    case 1: case 2: case 3: case 4: case 5: case 6: case 8: case 11:
+      last_anim_tick = GetTickCount64();
+      last_anim_action = anim.action;
+      break;
+    default:
+      break;
+  }
+}
+
+// Skills that are special attacks rather than a swing of a weapon in a hand, by name; null for anything else.
+static const char *special_attack_name(int skill) {
+  using namespace Zeal::GameEnums;
+  switch (skill) {
+    case SkillKick: return "kick";
+    case SkillRoundKick: return "round_kick";
+    case SkillFlyingKick: return "flying_kick";
+    case SkillEagleStrike: return "eagle_strike";
+    case SkillTigerClaw: return "tiger_claw";
+    case SkillDragonPunch: return "dragon_punch";  // Also the Iksar tail rake.
+    case SkillBackstab: return "backstab";
+    case SkillBash: return "bash";
+    case SkillIntimidation: return "instill_doubt";  // Only ever named from its press: its damage is type 30.
+    default: return nullptr;
+  }
+}
+
+// The damage type the server sends back for a special attack's skill. EQMacEmu's SkillDamageTypes
+// (common/eq_constants.h) folds several skills together: flying kick, round kick and kick all arrive as type 30
+// (SkillKick), and tiger claw and eagle strike both as type 23 (SkillEagleStrike). Every other special keeps its id.
+static int special_damage_type(int skill) {
+  using namespace Zeal::GameEnums;
+  switch (skill) {
+    case SkillFlyingKick:
+    case SkillRoundKick:
+    case SkillIntimidation: return SkillKick;   // Instill Doubt's damage also arrives as type 30
+    case SkillTigerClaw: return SkillEagleStrike;
+    default: return skill;
+  }
+}
+
+static bool is_two_handed(const Zeal::GameStructures::GAMEITEMINFO *item) {
+  if (!item || item->Type != 0) return false;
+  return item->Common.Skill == Zeal::GameEnums::ItemTypes::ItemType2HSlash ||
+         item->Common.Skill == Zeal::GameEnums::ItemTypes::ItemType2HBlunt ||
+         item->Common.Skill == Zeal::GameEnums::ItemTypes::ItemType2HPiercing;
+}
+
+void NamedPipe::write_melee(const Zeal::Packets::Damage_Struct &dmg) {
+  const auto *self = Zeal::Game::get_self();
+  if (!self) return;
+  // Outgoing: we swing (source is us, which also excludes pets). Incoming: something hits or misses us.
+  // The server sends the same damage packet to the target, so both directions arrive as this one packet.
+  const bool outgoing = dmg.source == self->SpawnId;
+  const bool incoming = !outgoing && dmg.target == self->SpawnId;
+  if (!outgoing && !incoming) return;
+  if (dmg.spellid >= 0) return;                         // Spell, proc or DoT damage (-1 means no spell).
+  // 231 is spell damage; the types above it are damage shields, drowning, falling and traps. None is a melee swing.
+  if (static_cast<unsigned char>(dmg.type) >= 231) return;
+
+  const char *result = "hit";
+  if (dmg.damage <= 0) {
+    switch (dmg.damage) {
+      case 0: result = "miss"; break;
+      case -1: result = "block"; break;
+      case -2: result = "parry"; break;
+      case -3: result = "riposte"; break;
+      case -4: result = "dodge"; break;
+      case -5: result = "invulnerable"; break;
+      case -6: result = "absorbed"; break;  // "Magical skin absorbs the blow" (a rune).
+      default: return;  // Unknown code.
+    }
+  }
+
+  const ULONGLONG now = GetTickCount64();
+  // A special attack is labelled by its skill and has no hand. Its own animation (a kick's, a backstab's) is consumed
+  // here so it can't be mistaken for the next swing's.
+  const char *special = outgoing ? special_attack_name(dmg.type) : nullptr;
+  if (special) last_anim_tick = 0;
+  // A special that follows our own press of that skill is the pressed one; any other (a Technique of Master Wu extra,
+  // a riposte kick) was triggered by the server. The pressed attack's packet arrives before any extra it triggers.
+  // Presses are kept by the damage type the server sends back (special_damage_type), so a flying kick (type 30) or a
+  // tiger claw (type 23) matches, and a pressed special is named by the skill pressed, not by its shared damage type.
+  bool pressed = false;
+  if (special && dmg.type >= 0 && dmg.type < kPressSkills) {
+    pressed = press_tick[dmg.type] && now - press_tick[dmg.type] <= kPressMatchMs;
+    if (pressed && special_attack_name(press_skill[dmg.type])) special = special_attack_name(press_skill[dmg.type]);
+    press_tick[dmg.type] = 0;
+  }
+  // The hand is only known for our own swings (the animation we remember is ours). It is never inferred from the
+  // damage type: with no animation it falls back to the weapon setup, else stays unknown.
+  const bool anim_match = outgoing && !special && last_anim_tick && now - last_anim_tick <= 100;
+  const char *hand = "unknown";
+  const char *hand_src = "unknown";
+  if (special) {
+    hand = "none";
+    hand_src = "skill";
+  } else if (anim_match) {
+    hand = last_anim_action == 6 ? "secondary" : "primary";
+    hand_src = "animation";
+  } else if (outgoing) {
+    const auto *char_info = Zeal::Game::get_char_info();
+    if (char_info && (!char_info->Inventory.Secondary || is_two_handed(char_info->Inventory.Primary))) {
+      hand = "primary";
+      hand_src = "weapon";
+    }
+  }
+
+  nlohmann::json melee = nlohmann::json::object();
+  melee["event"] = "damage";
+  melee["source_id"] = dmg.source;
+  melee["target_id"] = dmg.target;
+  const auto *target = Zeal::Game::get_entity_by_id(static_cast<short>(dmg.target));
+  if (target) melee["target"] = std::string(Zeal::Game::trim_name(target->Name));
+  const auto *source = Zeal::Game::get_entity_by_id(static_cast<short>(dmg.source));
+  if (source) melee["source"] = std::string(Zeal::Game::trim_name(source->Name));
+  melee["direction"] = outgoing ? "out" : "in";
+  melee["skill_type"] = dmg.type;
+  melee["damage"] = dmg.damage > 0 ? dmg.damage : 0;
+  melee["result"] = result;
+  melee["miss"] = dmg.damage <= 0;
+  melee["hand"] = hand;
+  melee["hand_src"] = hand_src;
+  melee["special"] = special ? nlohmann::json(special) : nlohmann::json(nullptr);
+  melee["pressed"] = special ? nlohmann::json(pressed) : nlohmann::json(nullptr);
+  // The weapon in the swinging hand (null for an unknown hand, a special attack, hand to hand or incoming).
+  const auto *weapon_char = Zeal::Game::get_char_info();
+  const Zeal::GameStructures::GAMEITEMINFO *weapon = nullptr;
+  if (weapon_char && outgoing && !strcmp(hand, "primary")) weapon = weapon_char->Inventory.Primary;
+  if (weapon_char && outgoing && !strcmp(hand, "secondary")) weapon = weapon_char->Inventory.Secondary;
+  if (weapon && weapon->Type == 0) {
+    melee["weapon_id"] = weapon->ID;
+    melee["weapon_dmg"] = weapon->Common.Damage;
+    melee["weapon_delay"] = weapon->Common.AttackDelay;
+  } else {
+    melee["weapon_id"] = nullptr;
+    melee["weapon_dmg"] = nullptr;
+    melee["weapon_delay"] = nullptr;
+  }
+  melee["t"] = now;
+  if (anim_match) {
+    melee["anim"] = last_anim_action;
+  } else {
+    melee["anim"] = nullptr;
+  }
+  if (outgoing) last_anim_tick = 0;  // One animation covers one swing.
+  write(melee.dump(), pipe_data_type::melee);
+}
+
+// Skill presses (/pipemelee). Using a skill sends the server a request, whether or not any chat message follows
+// (feign death, a hide or sneak that fails, a taunt), so the outgoing request is the press and the moment a reuse
+// timer starts. Opcodes as the client sends them.
+namespace {
+struct SkillPress {
+  UINT opcode;
+  int skill;
+  const char *name;
+};
+constexpr UINT kCombatAbilityOpcode = 0x4160;  // Kick, bash, backstab, the monk specials, throwing.
+const SkillPress kSkillPresses[] = {
+    {0x40ac, Zeal::GameEnums::SkillFeignDeath, "feign_death"},
+    {0x4186, Zeal::GameEnums::SkillHide, "hide"},
+    {0x4185, Zeal::GameEnums::SkillSneak, "sneak"},
+    {0x413b, Zeal::GameEnums::SkillTaunt, "taunt"},
+    {0x419d, Zeal::GameEnums::SkillMend, "mend"},
+    {0x40aa, Zeal::GameEnums::SkillDisarm, "disarm"},
+    {0x419c, Zeal::GameEnums::SkillIntimidation, "instill_doubt"},
+    {0x4125, Zeal::GameEnums::SkillBegging, "begging"},
+    {0x40ad, Zeal::GameEnums::SkillPickPockets, "pick_pockets"},
+    {0x4094, Zeal::GameEnums::SkillForage, "forage"},
+    {0x4188, Zeal::GameEnums::SkillSenseTraps, "sense_traps"},
+    {0x41f3, Zeal::GameEnums::SkillDisarmTraps, "disarm_traps"},
+    {0x4093, Zeal::GameEnums::SkillBindWound, "bind_wound"},
+    {0x418f, Zeal::GameEnums::SkillFishing, "fishing"},
+    {0x424b, -1, "shield"},      // Warrior /shield: not a skill. { uint16 target; }
+    {0x41e6, -1, "discipline"},  // { uint8 disc_id; ... }; disc_id 0 is a "when can I use one" query.
+};
+}  // namespace
+
+void NamedPipe::write_press(UINT opcode, const char *buffer, UINT len) {
+  int skill = -1;
+  const char *name = nullptr;
+  int target_id = 0;
+  int disc_id = 0;
+  if (opcode == kCombatAbilityOpcode) {
+    if (len < 12) return;  // { uint16 target; uint16 unknown; uint32 atk; uint32 skill; }
+    target_id = *reinterpret_cast<const uint16_t *>(buffer);
+    skill = static_cast<int>(*reinterpret_cast<const uint32_t *>(buffer + 8));
+    name = special_attack_name(skill);
+    if (!name && skill == Zeal::GameEnums::SkillThrowing) name = "throwing";
+  } else {
+    for (const auto &press : kSkillPresses) {
+      if (press.opcode != opcode) continue;
+      skill = press.skill;
+      name = press.name;
+      break;
+    }
+    if (!name) return;
+    if ((opcode == 0x413b || opcode == 0x424b) && len >= 2)  // Taunt's and /shield's target.
+      target_id = *reinterpret_cast<const uint16_t *>(buffer);
+    if (opcode == 0x41e6) {
+      if (len < 1) return;
+      disc_id = static_cast<unsigned char>(buffer[0]);
+      if (!disc_id) return;  // A query, not a use.
+    }
+  }
+  const ULONGLONG now = GetTickCount64();
+  if (skill >= 0 && skill < kPressSkills) {
+    const int type = special_damage_type(skill);   // where the matching damage packet will look (see write_melee)
+    press_tick[type] = now;
+    press_skill[type] = skill;
+  }
+
+  nlohmann::json press = nlohmann::json::object();
+  press["event"] = "press";
+  press["skill_type"] = skill >= 0 ? nlohmann::json(skill) : nlohmann::json(nullptr);
+  press["skill"] = name ? nlohmann::json(name) : nlohmann::json(nullptr);
+  if (disc_id) press["disc_id"] = disc_id;
+  const auto *target = target_id ? Zeal::Game::get_entity_by_id(static_cast<short>(target_id)) : nullptr;
+  press["target_id"] = target_id ? nlohmann::json(target_id) : nlohmann::json(nullptr);
+  press["target"] = target ? nlohmann::json(std::string(Zeal::Game::trim_name(target->Name))) : nlohmann::json(nullptr);
+  press["t"] = now;
+  write(press.dump(), pipe_data_type::melee);
+}
+
 void NamedPipe::update_delay(unsigned new_delay) {
   pipe_delay.set(new_delay);
   Zeal::Game::print_chat("pipe delay is now set to %i", pipe_delay.get());
@@ -642,6 +877,20 @@ void NamedPipe::update_pipe_handles() {
   std::scoped_lock lock(pipe_handle_mutex);
   for (auto &h : pipe_handle_queue) pipe_handles.push_back(h);
   pipe_handle_queue.clear();
+}
+
+bool NamedPipe::parse_pipemelee_command(const std::vector<std::string> &args) {
+  if (args.size() > 1) {
+    if (args[1] == "on") {
+      pipe_melee.set(true);
+    } else if (args[1] == "off") {
+      pipe_melee.set(false);
+    }
+  } else {
+    pipe_melee.set(!pipe_melee.get());
+  }
+  Zeal::Game::print_chat("pipe melee is now %s", pipe_melee.get() ? "on" : "off");
+  return true;
 }
 
 NamedPipe::NamedPipe(ZealService *zeal) {
@@ -703,9 +952,24 @@ NamedPipe::NamedPipe(ZealService *zeal) {
           const auto *action = reinterpret_cast<const Zeal::Packets::Action_Struct *>(buffer);
           if (action->type == 231) write_spell_action(*action);
         }
+        // Melee swings and hits on us: the animation packet precedes the damage packet (see write_melee).
+        if (pipe_melee.get() && is_connected()) {
+          if (opcode == Zeal::Packets::Animation && len >= sizeof(Zeal::Packets::Animation_Struct) &&
+              reinterpret_cast<const Zeal::Packets::Animation_Struct *>(buffer)->unknown10 == 16256)
+            note_animation(*reinterpret_cast<const Zeal::Packets::Animation_Struct *>(buffer));
+          else if (opcode == Zeal::Packets::Damage && len >= sizeof(Zeal::Packets::Damage_Struct))
+            write_melee(*reinterpret_cast<const Zeal::Packets::Damage_Struct *>(buffer));
+        }
         return false;  // continue processing
       },
       callback_type::WorldMessage);
+  // Skill presses: the requests we send the server (see write_press).
+  zeal->callbacks->AddPacket(
+      [this](UINT opcode, char *buffer, UINT len) {
+        if (pipe_melee.get() && is_connected()) write_press(opcode, buffer, len);
+        return false;  // Never blocks the request.
+      },
+      callback_type::SendMessage_);
   zeal->commands_hook->Add("/pipeconsider", {}, "toggle considering each new NPC target for the pipe, without chat",
                            [this](std::vector<std::string> &args) {
                              if (args.size() > 1) {
@@ -720,6 +984,8 @@ NamedPipe::NamedPipe(ZealService *zeal) {
                              Zeal::Game::print_chat("pipe consider is now %s", pipe_consider.get() ? "on" : "off");
                              return true;
                            });
+  zeal->commands_hook->Add("/pipemelee", {}, "toggle pipe messages for your own melee hits and misses",
+                           [this](std::vector<std::string> &args) { return parse_pipemelee_command(args); });
   // Consider replies. The server only sends the faction standing in reply to a consider, and it reflects
   // the player's state at that moment (illusions, invisibility, faction buffs, being engaged).
   zeal->callbacks->AddPacket(
